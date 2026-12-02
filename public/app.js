@@ -68,6 +68,13 @@
     el.addEventListener('invalid', check);
   });
 
+  // ───────── Report forms: picking an Engagement Reference fills in its plant ─────────
+  $$('select[data-eng-plant]').forEach((s) => s.addEventListener('change', () => {
+    const plant = document.getElementById(s.dataset.engPlant);
+    const v = s.selectedOptions[0]?.dataset.plant;
+    if (plant && v) { plant.value = v; plant.dispatchEvent(new Event('change', { bubbles: true })); }
+  }));
+
   // ───────── Generate PAC Sequence: waterfall reorder (drag, or the up/down arrows) ─────────
   $$('[data-waterfall]').forEach((list) => {
     const form = list.closest('form');

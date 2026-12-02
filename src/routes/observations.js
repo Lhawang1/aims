@@ -26,9 +26,9 @@ function page(req, res, extra = {}) {
   const generated = db.reports.find((r) => (r.kind === 'Draft' || r.kind === 'Final')
     && (!eng || (JSON.parse(r.params_json || '{}').observation_ids || []).some((id) => ids.has(id)))).sort((a, b) => b.id - a.id);
   // With an engagement picked, the Draft / Final report forms start with its plant and dates.
-  const engForm = n ? { plant_id: String(n.plant_id), from: lib.isoDate(n.start_date), to: lib.isoDate(n.end_date) } : {};
+  const engForm = n ? { engagement_id: String(n.id), plant_id: String(n.plant_id) } : {};
   res.render('observations/index', {
-    title: 'Result and Conclusion', list, generated, canEdit: access.canEditObservation(req.user),
+    title: 'Result and Conclusion', list, generated, canEdit: access.canEditObservation(req.user), engagements: sentEngagements().sort((a, b) => b.id - a.id),
     form: extra.form || engForm, errors: extra.errors || {}, warning: extra.warning || null, open: extra.open || null,
     created: req.query.report ? db.reports.get(req.query.report) : null,
   });
@@ -41,22 +41,30 @@ router.get('/reports', (req, res) => res.redirect('/observations'));
 router.post('/reports', editors, async (req, res) => {
   const kind = req.body.kind === 'Final' ? 'Final' : 'Draft';
   const modal = kind === 'Final' ? 'final-report' : 'draft-report';
-  const form = { kind, plant_id: req.body.plant_id, from: req.body.from, to: req.body.to, latest: req.body.latest };
+  // Saving the Final report editor: regenerate exactly the observations shown in the editor.
+  if (kind === 'Final' && req.body.confirm === '1' && req.body.observation_ids) {
+    const chosen = lib.asArray(req.body.observation_ids).map((id) => db.observations.get(Number(id))).filter(Boolean);
+    const f = { kind, engagement_id: req.body.engagement_id || '', plant_id: req.body.plant_id, from: req.body.from, to: req.body.to, latest: '' };
+    if (!chosen.length) { flash(req, 'error', 'The observations in this report no longer exist.'); return res.redirect('/observations'); }
+    const made = await generate(req, kind, f, chosen, textFrom(req.body));
+    return res.redirect(`/observations?report=${made.id}`);
+  }
+  // A report covers one engagement (Engagement Reference) and its plant; the period comes from the engagement's dates.
+  const n = db.notifications.get(Number(req.body.engagement_id) || 0);
+  const form = { kind, engagement_id: n ? String(n.id) : '', plant_id: req.body.plant_id || '' };
   const errors = {};
+  if (!n || ['Draft', 'Cancelled'].includes(n.status)) errors.engagement_id = 'Choose the Engagement Reference.';
   if (!form.plant_id) errors.plant_id = 'Choose a plant.';
-  if (!form.from) errors.from = 'Select the from date.';
-  if (!form.to) errors.to = 'Select the to date.';
-  else if (form.from && form.to < form.from) errors.to = 'To Date must be on or after From date.';
-  if (form.latest && form.from && form.latest < form.from) errors.latest = 'Latest Date must be on or after From date.';
+  else if (n && String(n.plant_id) !== String(form.plant_id)) errors.plant_id = `${lib.engagementNo(n)} is an engagement of ${lib.unitName(n.plant_id)}. Choose that plant, or another Engagement Reference.`;
   if (Object.keys(errors).length) return page(req, res, { form, errors, open: modal });
+  Object.assign(form, engagementPeriod(n));
 
-  let obs = db.observations.find((o) => String(o.plant_id) === String(form.plant_id) && lib.inRange(o.created_at, form.from, form.to)).sort((a, b) => a.id - b.id);
-  const cutoff = form.latest || '9999-12-31';
-  if (kind === 'Final') obs = obs.filter((o) => db.responses.count((r) => r.observation_id === o.id && r.submitted_at && r.submitted_at.slice(0, 10) <= cutoff));
+  let obs = observationsOfEngagement(n.id).filter((o) => String(o.plant_id) === String(form.plant_id));
+  if (kind === 'Final') obs = obs.filter((o) => db.responses.count((r) => r.observation_id === o.id && r.submitted_at));
   if (!obs.length) {
     const warning = kind === 'Final'
-      ? `No observations with a response were found for ${lib.unitName(form.plant_id)} between ${lib.isoDate(form.from)} and ${lib.isoDate(form.to)}. No report was created.`
-      : `No observations were found for ${lib.unitName(form.plant_id)} between ${lib.isoDate(form.from)} and ${lib.isoDate(form.to)}. No report was created.`;
+      ? `No observations with a response were found for ${lib.engagementLabel(n)} · ${lib.unitName(form.plant_id)}. No report was created.`
+      : `No observations were found for ${lib.engagementLabel(n)} · ${lib.unitName(form.plant_id)}. No report was created.`;
     return page(req, res, { form, warning, open: modal });
   }
   // Final report: open the editor first so the report text can be changed before it is issued.
@@ -66,12 +74,19 @@ router.post('/reports', editors, async (req, res) => {
   res.redirect(`/observations?report=${rep.id}`);
 });
 
+/** The report period is the engagement's own start and end dates. */
+const engagementPeriod = (n) => ({ from: lib.isoDate(n.start_date), to: lib.isoDate(n.end_date), latest: '' });
+const observationsOfEngagement = (nid) => db.observations.find((o) => (db.pacs.get(o.pac_id) || {}).notification_id === nid)
+  .sort((a, b) => lib.pacOrder(db.pacs.get(a.pac_id) || {}, db.pacs.get(b.pac_id) || {}));
+
 /** Generate the Draft report for one observation (from its Result and Conclusion page). */
 router.post('/:id/draft', editors, async (req, res) => {
   const o = db.observations.get(req.params.id);
   if (!o) return notFound(res);
+  const n = db.notifications.get((db.pacs.get(o.pac_id) || {}).notification_id || 0);
   const today = new Date().toISOString().slice(0, 10);
-  const form = { kind: 'Draft', plant_id: String(o.plant_id), from: String(o.created_at).slice(0, 10), to: today, latest: '' };
+  const form = n ? { kind: 'Draft', engagement_id: String(n.id), plant_id: String(o.plant_id), ...engagementPeriod(n) }
+    : { kind: 'Draft', engagement_id: '', plant_id: String(o.plant_id), from: String(o.created_at).slice(0, 10), to: today, latest: '' };
   const rep = await generate(req, 'Draft', form, [o], null);
   if (rep.noFinanceHead) flash(req, 'error', 'No Finance Head is set up, so the Draft report went to the Plant Head only. Give a user the Finance Head role in Assign Roles.');
   flash(req, 'success', `Draft report generated and sent to the Finance Head and Plant Head. Responses for ${o.ref_no} are now open.`);
@@ -89,11 +104,13 @@ function editor(req, res, { form, obs, text = null, source = null }) {
   });
 }
 
+const engTitle = (form) => (form.engagement_id ? lib.engagementLabel(db.notifications.get(Number(form.engagement_id))) : `${form.from} to ${form.to}`);
+
 /** Build the PDF, save it to the DMS folder, email it, and record it. */
 async function generate(req, kind, form, obs, text) {
   const file = await reports.observationReport(kind, obs, { plant_id: Number(form.plant_id), from: form.from, to: form.to, latest: form.latest, text });
   const rep = db.reports.insert({
-    kind, title: `${kind} report · ${lib.unitName(form.plant_id)} · ${form.from} to ${form.to}`,
+    kind, title: `${kind} report · ${engTitle(form)} · ${lib.unitName(form.plant_id)}`,
     params_json: JSON.stringify({ ...form, observation_ids: obs.map((o) => o.id), text }),
     file_path: file, file_name: path.basename(file), created_by: req.user.id, created_at: now(),
   });
@@ -103,7 +120,7 @@ async function generate(req, kind, form, obs, text) {
     const fh = lib.financeHeadsFor(form.plant_id);
     mailer.queue({
       to: [...fh.map((u) => u.email), ph?.email].filter(Boolean), subject: `Draft Internal Audit Report: ${lib.unitName(form.plant_id)}`,
-      text: `Please find attached the draft internal audit report for ${lib.unitName(form.plant_id)} covering ${lib.fmtDate(form.from)} to ${lib.fmtDate(form.to)} (${obs.length} observation(s)).\n\nThe accountable persons can now give their management responses in AIMS.\n\nHead, Internal Audit`,
+      text: `Please find attached the draft internal audit report for ${lib.unitName(form.plant_id)}, engagement ${engTitle(form)} (${obs.length} observation(s)).\n\nThe accountable persons can now give their management responses in AIMS.\n\nHead, Internal Audit`,
       attachments: [{ filename: rep.file_name, path: file }], relatedType: 'report', relatedId: rep.id, userId: req.user.id,
     });
     for (const o of obs) {
@@ -130,7 +147,7 @@ async function generate(req, kind, form, obs, text) {
   }
   mailer.queue({
     to: [...to], subject: `${kind} Internal Audit Report: ${lib.unitName(form.plant_id)}`,
-    text: `Please find attached the ${kind.toLowerCase()} internal audit report for ${lib.unitName(form.plant_id)} covering ${lib.fmtDate(form.from)} to ${lib.fmtDate(form.to)} (${obs.length} observation(s)).${form.latest ? `\nResponses received up to ${lib.fmtDate(form.latest)} are included.` : ''}\n\nHead, Internal Audit`,
+    text: `Please find attached the ${kind.toLowerCase()} internal audit report for ${lib.unitName(form.plant_id)}, engagement ${engTitle(form)} (${obs.length} observation(s)).\n\nHead, Internal Audit`,
     attachments: [{ filename: rep.file_name, path: file }], relatedType: 'report', relatedId: rep.id, userId: req.user.id,
   });
   lib.trail(req.user.id, 'report_generated', 'report', rep.id, { kind, observations: obs.length, edited: Boolean(text) });
@@ -144,7 +161,7 @@ router.get('/reports/:id/edit', editors, (req, res) => {
   const pj = JSON.parse(r.params_json || '{}');
   const obs = (pj.observation_ids || []).map((id) => db.observations.get(id)).filter(Boolean);
   if (!obs.length) return notFound(res, 'The observations in this report no longer exist.');
-  editor(req, res, { form: { kind: 'Final', plant_id: pj.plant_id, from: pj.from, to: pj.to, latest: pj.latest || '' }, obs, text: pj.text || null, source: r });
+  editor(req, res, { form: { kind: 'Final', engagement_id: pj.engagement_id || '', plant_id: pj.plant_id, from: pj.from, to: pj.to, latest: pj.latest || '' }, obs, text: pj.text || null, source: r });
 });
 
 router.get('/reports/:id/download', (req, res) => {

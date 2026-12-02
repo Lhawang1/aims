@@ -39,13 +39,13 @@
     <input type="hidden" name="_csrf" value="<%= csrf %>"><input type="hidden" name="kind" value="<%= kind %>">
     <div class="modal-h"><h2 id="<%= id %>-h"><%= kind %> Report Generation</h2><button class="modal-x" data-modal-close aria-label="Close">×</button></div>
     <div class="modal-b">
-      <% if (kind === 'Final') { %><div class="banner blue">The final report uses observations that have at least one response received by the Latest Date. Next you can edit the report text before it is generated.</div><% } else { %><div class="banner blue">The Draft report is emailed to the <b>Finance Head</b> and the <b>Plant Head</b>. The accountable persons can respond only after it is issued.</div><% } %>
-      <div><label class="req">Choose Plant</label><%- include('../partials/plant-select', { name: 'plant_id', value: f.plant_id, required: true, placeholder: 'Select', attrs: errors.plant_id && mine ? 'class="invalid"' : '' }) %><%- mine ? err('plant_id') : '' %></div>
-      <div class="grid g2">
-        <div><label class="req" for="<%= id %>-from">Select From Date</label><input id="<%= id %>-from" type="date" name="from" value="<%= f.from || '' %>" required><%- mine ? err('from') : '' %></div>
-        <div><label class="req" for="<%= id %>-to">Select To Date</label><input id="<%= id %>-to" type="date" name="to" value="<%= f.to || '' %>" required class="<%= mine && errors.to ? 'invalid' : '' %>"><%- mine ? err('to') : '' %></div>
-      </div>
-      <div><label for="<%= id %>-latest">Select Latest Date</label><input id="<%= id %>-latest" type="date" name="latest" value="<%= f.latest || '' %>"><div class="hint">Latest Date: responses received up to this date are included in the report.</div><%- mine ? err('latest') : '' %></div>
+      <% if (kind === 'Final') { %><div class="banner blue">The final report uses the engagement's observations that have at least one response. Next you can edit the report text before it is generated.</div><% } else { %><div class="banner blue">The Draft report is emailed to the <b>Finance Head</b> and the <b>Plant Head</b>. The accountable persons can respond only after it is issued.</div><% } %>
+      <div><label class="req" for="<%= id %>-eng">Engagement Reference</label>
+        <select id="<%= id %>-eng" name="engagement_id" required data-eng-plant="<%= id %>-plant" class="<%= mine && errors.engagement_id ? 'invalid' : '' %>"><option value="">Select</option>
+          <% for (const e of engagements) { %><option value="<%= e.id %>" data-plant="<%= e.plant_id %>" <%= String(f.engagement_id) === String(e.id) ? 'selected' : '' %>><%= lib.engagementLabel(e) %></option><% } %>
+        </select><%- mine ? err('engagement_id') : '' %></div>
+      <div><label class="req" for="<%= id %>-plant">Plant</label><%- include('../partials/plant-select', { name: 'plant_id', value: f.plant_id, required: true, placeholder: 'Select', attrs: `id="${id}-plant" ${errors.plant_id && mine ? 'class="invalid"' : ''}` }) %><%- mine ? err('plant_id') : '' %>
+        <div class="hint">Filled in from the Engagement Reference.</div></div>
       <% if (mine && warning) { %><div class="result warn"><%= warning %></div><% } %>
     </div>
     <div class="modal-f"><button class="btn">Generate Report</button><button class="btn ghost" data-modal-close>Close</button></div>

@@ -120,10 +120,10 @@ async function addSample() {
   });
 
   // Draft report for the observations past "obs": goes to Finance Head + Plant Head (not emailed here), opens responses.
-  const from = day(31).slice(0, 10), to = new Date().toISOString().slice(0, 10);
+  const from = n.start_date, to = n.end_date;
   const draftFile = await reports.observationReport('Draft', obsForDraft, { plant_id: plantId, from, to });
-  const draft = db.reports.insert({ sample: 1, kind: 'Draft', title: `[Sample] Draft report · ${lib.unitName(plantId)} · ${from} to ${to}`,
-    params_json: JSON.stringify({ kind: 'Draft', plant_id: String(plantId), from, to, observation_ids: obsForDraft.map((o) => o.id) }),
+  const draft = db.reports.insert({ sample: 1, kind: 'Draft', title: `[Sample] Draft report · ${lib.engagementLabel(n)} · ${lib.unitName(plantId)}`,
+    params_json: JSON.stringify({ kind: 'Draft', engagement_id: String(n.id), plant_id: String(plantId), from, to, observation_ids: obsForDraft.map((o) => o.id) }),
     file_path: draftFile, file_name: path.basename(draftFile), created_by: head.id, created_at: day(14) });
   for (const o of obsForDraft) db.observations.update(o.id, { draft_sent_at: day(14), draft_report_id: draft.id });
 
@@ -131,8 +131,8 @@ async function addSample() {
   const done = obsForDraft.filter((o) => ['supervisory', 'plant_head', 'audit_head', 'responded'].includes(o.stage)).map((o) => db.observations.get(o.id));
   const text = { conclusion: '[Sample] Management has accepted all observations. Internal Audit will verify the corrective actions in the follow-up audit.' };
   const finalFile = await reports.observationReport('Final', done, { plant_id: plantId, from, to, text });
-  db.reports.insert({ sample: 1, kind: 'Final', title: `[Sample] Final report · ${lib.unitName(plantId)} · ${from} to ${to}`,
-    params_json: JSON.stringify({ kind: 'Final', plant_id: String(plantId), from, to, latest: '', observation_ids: done.map((o) => o.id), text }),
+  db.reports.insert({ sample: 1, kind: 'Final', title: `[Sample] Final report · ${lib.engagementLabel(n)} · ${lib.unitName(plantId)}`,
+    params_json: JSON.stringify({ kind: 'Final', engagement_id: String(n.id), plant_id: String(plantId), from, to, latest: '', observation_ids: done.map((o) => o.id), text }),
     file_path: finalFile, file_name: path.basename(finalFile), created_by: head.id, created_at: day(1) });
 
   return { plant: lib.unitName(plantId), pacs: steps.length, observations: made.length, fh };
