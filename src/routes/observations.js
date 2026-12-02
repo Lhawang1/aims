@@ -10,7 +10,7 @@ const files = require('../files');
 const mailer = require('../mailer');
 const reports = require('../reports');
 const access = require('../access');
-const { flash, requireRole, forbidden, notFound } = require('../middleware');
+const { flash, requireRole, forbidden, notFound, engagement, sentEngagements } = require('../middleware');
 
 // Everyone can view observations and download the reports; Internal Audit and Plant Heads can edit and generate.
 const editors = requireRole(...access.OBSERVATION_EDITORS);
@@ -18,11 +18,18 @@ const S = lib.rich.sanitize;
 
 
 function page(req, res, extra = {}) {
-  const list = db.observations.all().map((o) => ({ ...o, pac: db.pacs.get(o.pac_id) || {} })).sort((a, b) => lib.pacOrder(a.pac, b.pac));
-  const generated = db.reports.find((r) => r.kind === 'Draft' || r.kind === 'Final').sort((a, b) => b.id - a.id); // all of them: nothing hidden
+  const eng = engagement(req, res, sentEngagements());
+  const n = eng ? db.notifications.get(eng) : null;
+  const list = db.observations.all().map((o) => ({ ...o, pac: db.pacs.get(o.pac_id) || {} }))
+    .filter((o) => !eng || o.pac.notification_id === eng).sort((a, b) => lib.pacOrder(a.pac, b.pac));
+  const ids = new Set(list.map((o) => o.id));
+  const generated = db.reports.find((r) => (r.kind === 'Draft' || r.kind === 'Final')
+    && (!eng || (JSON.parse(r.params_json || '{}').observation_ids || []).some((id) => ids.has(id)))).sort((a, b) => b.id - a.id);
+  // With an engagement picked, the Draft / Final report forms start with its plant and dates.
+  const engForm = n ? { plant_id: String(n.plant_id), from: lib.isoDate(n.start_date), to: lib.isoDate(n.end_date) } : {};
   res.render('observations/index', {
     title: 'Result and Conclusion', list, generated, canEdit: access.canEditObservation(req.user),
-    form: extra.form || {}, errors: extra.errors || {}, warning: extra.warning || null, open: extra.open || null,
+    form: extra.form || engForm, errors: extra.errors || {}, warning: extra.warning || null, open: extra.open || null,
     created: req.query.report ? db.reports.get(req.query.report) : null,
   });
 }

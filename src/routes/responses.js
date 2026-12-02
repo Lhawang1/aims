@@ -14,7 +14,7 @@ const lib = require('../lib');
 const files = require('../files');
 const mailer = require('../mailer');
 const access = require('../access');
-const { flash, forbidden, notFound, requireRole } = require('../middleware');
+const { flash, forbidden, notFound, requireRole, engagement, sentEngagements } = require('../middleware');
 
 const STAGES = ['direct', 'supervisory', 'plant_head', 'audit_head'];
 const RESPONSE_STAGES = ['direct', 'supervisory', 'plant_head'];
@@ -40,9 +40,11 @@ function history(o, r, action, by, byStage, oldComment, newComment) {
 // ---- Response History: every submit and edit, Audit Head only ----
 router.get('/history', requireRole('AUDIT_HEAD'), (req, res) => {
   const obsId = Number(req.query.observation) || null;
+  const eng = engagement(req, res, sentEngagements());
   const list = db.response_history.find((h) => !obsId || h.observation_id === obsId)
     .sort((a, b) => b.id - a.id)
-    .map((h) => { const o = db.observations.get(h.observation_id) || {}; return { ...h, o, pac: pacOf(o) }; });
+    .map((h) => { const o = db.observations.get(h.observation_id) || {}; return { ...h, o, pac: pacOf(o) }; })
+    .filter((h) => obsId || !eng || h.pac.notification_id === eng);
   res.render('responses/history', { title: 'Response History', list, observation: obsId ? db.observations.get(obsId) : null, SHORT });
 });
 
@@ -63,7 +65,11 @@ router.get('/:stage', (req, res) => {
       return { ...o, pac: pacOf(o), own: st[stage], st, docs: r ? files.attachmentsOf('response', r.id).length : 0 };
     })
     .sort((a, b) => lib.pacOrder(a.pac, b.pac));
-  res.render('responses/index', { title: TITLE[stage], stage, list, heading: TITLE[stage], roleText: ROLE_TEXT[stage], SHORT, STAGES });
+  // Engagements offered here: only the ones this person has something in.
+  const mine = [...new Set(list.map((o) => o.pac.notification_id).filter(Boolean))].map((id) => db.notifications.get(id)).filter(Boolean);
+  const eng = engagement(req, res, mine);
+  const shown = list.filter((o) => !eng || o.pac.notification_id === eng);
+  res.render('responses/index', { title: TITLE[stage], stage, list: shown, heading: TITLE[stage], roleText: ROLE_TEXT[stage], SHORT, STAGES });
 });
 
 function load(req, res) {

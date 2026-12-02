@@ -1,10 +1,10 @@
 <%- include('../partials/top') %>
 <div class="page-head">
-  <div><h1><%= n.id ? 'Notification ' + n.ref_no : 'Generate Audit Notification' %></h1><p class="muted">Fill in the engagement letter and send it to the Plant/Location/Division/Unit Head.</p></div>
+  <div><h1><%= n.id ? 'Engagement Notification ' + lib.engagementLabel(n) : 'Generate Engagement Notification' %></h1><p class="muted">Fill in the engagement letter and send it to the Plant/Location/Division/Unit Head.</p></div>
   <div class="actions"><% if (n.letter_path) { %><a class="btn ghost" href="/notifications/<%= n.id %>/letter">Download sent letter (PDF)</a><% } %></div>
 </div>
 <%- include('../partials/errors') %>
-<% if (n.status === 'Sent') { %><div class="flash info">This notification was sent on <%= lib.fmtDateTime(n.sent_at) %>. Sending again issues a new email with a regenerated letter.</div><% } %>
+<% if (n.status === 'Sent') { %><div class="flash info">This engagement notification was sent on <%= lib.fmtDateTime(n.sent_at) %>. Sending again issues a new email with a regenerated letter.</div><% } %>
 <form method="post" action="/notifications<%= n.id ? '/' + n.id : '' %>?_csrf=<%= csrf %>" enctype="multipart/form-data" class="card" data-progress>
   <div class="grid g2">
     <div><label class="req" for="n-plant">Plant / Location / Division</label>

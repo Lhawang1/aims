@@ -69,7 +69,7 @@ function engagementLetter(n) {
   const file = dmsFile('engagement-letters', `Audit_Notification_${n.id}.pdf`);
   const auditor = lib.user(n.auditor_id);
   return pdfTo(file, (doc) => {
-    letterhead(doc, 'Audit Engagement Letter', `Notification #${n.id} · ${lib.fmtDate(new Date())}`);
+    letterhead(doc, 'Audit Engagement Letter', `Engagement Reference ${lib.engagementLabel(n)} · ${lib.fmtDate(new Date())}`);
     doc.font('Helvetica').fontSize(10.5).fillColor(INK);
     const owners = lib.plantOwners(n.plant_id).map((u) => [u.name, u.designation].filter(Boolean).join(', '));
     doc.text(`To: ${owners.length ? owners.join('; ') : 'The Plant Head'}`);

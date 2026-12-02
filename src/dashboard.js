@@ -53,7 +53,7 @@ function build(user, fy) {
       progress = 70 + Math.round((open.reduce((s, o) => s + (steps[o.stage] ?? 0), 0) / (open.length * 4)) * 25);
     } else if (pacs.some((p) => p.status === 'Analysis')) { stage = 'In analysis'; progress = 55; } else { stage = 'Fieldwork'; progress = pacs.length ? 40 : 20; }
     const procs = (n.process_nos || []).map((no) => lib.processByNo(no)?.l2_process || no);
-    return { ...n, ref: `AUD-${n.fy}-${lib.pad3(n.id)}`, plant: lib.unitName(n.plant_id), title: procs.length ? `${procs.slice(0, 2).join(', ')}${procs.length > 2 ? ` +${procs.length - 2}` : ''}` : `${lib.unitName(n.plant_id)} audit`,
+    return { ...n, ref: lib.engagementNo(n), plant: lib.unitName(n.plant_id), title: procs.length ? `${procs.slice(0, 2).join(', ')}${procs.length > 2 ? ` +${procs.length - 2}` : ''}` : `${lib.unitName(n.plant_id)} audit`,
       stage, progress, pill: STAGE_PILL[stage] };
   });
   const inProcess = audits.filter((a) => IN_PROCESS.includes(a.stage)).sort((a, b) => String(a.end_date || '9999').localeCompare(String(b.end_date || '9999')));

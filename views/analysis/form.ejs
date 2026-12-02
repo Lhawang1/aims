@@ -11,7 +11,7 @@
 <% if (observation) { %><div class="banner"><%- icon('badge-check') %><span>Observation <b><%= observation.ref_no %></b> was created by <%= lib.user(a.sent_by)?.name %> on <%= lib.fmtDateTime(a.sent_at) %> and sent to <%= lib.userName(a.direct_user_id) %>.</span><a class="end" href="/observations/<%= observation.id %>">Open observation</a></div><% } %>
 <div class="strip">
   <span>Plant: <b><%= lib.unitName(p.plant_id) %></b></span>
-  <span>Audit: <b><%= notification ? `#${notification.id} · ${lib.fyLabel(notification.fy)}` : '—' %></b></span>
+  <span>Engagement Reference: <b><%= notification ? lib.engagementLabel(notification) : '—' %></b></span>
   <span>Unit: <b><%= lib.unitName(p.unit_id) || '—' %></b></span>
   <span>Disposition: <b><%= p.disposition %></b> · set by <%= lib.user(p.disposition_by)?.name %> on <%= lib.fmtDate(p.disposition_at) %></span>
 </div>

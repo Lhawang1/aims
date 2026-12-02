@@ -33,7 +33,7 @@
 </section>
 <% } %>
 
-<% if (canEdit) for (const kind of ['Draft', 'Final']) { const id = kind === 'Final' ? 'final-report' : 'draft-report'; const mine = open === id; const f = mine ? form : {}; %>
+<% if (canEdit) for (const kind of ['Draft', 'Final']) { const id = kind === 'Final' ? 'final-report' : 'draft-report'; const mine = open === id; const f = mine || !open ? form : {}; %>
 <dialog class="modal sm" id="<%= id %>" aria-labelledby="<%= id %>-h" <%= mine ? 'data-open' : '' %>>
   <form method="post" action="/observations/reports">
     <input type="hidden" name="_csrf" value="<%= csrf %>"><input type="hidden" name="kind" value="<%= kind %>">

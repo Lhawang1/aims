@@ -1,14 +1,10 @@
 <%- include('../partials/top') %>
 <div class="page-head">
   <div><h1>Generate PAC Sequence</h1><p class="sub">Arrange the PACs of an audit by priority. #1 is handled first; PAC Analysis, the responses and the reports follow this order.</p></div>
-  <% if (audits.length) { %>
-  <div class="actions"><form method="get" action="/pacs/sequence"><label class="sr-only" for="seq-n">Audit</label>
-    <select id="seq-n" name="n" data-autosubmit><% for (const x of audits) { %><option value="<%= x.id %>" <%= n && n.id === x.id ? 'selected' : '' %>><%= auditLabel(x) %></option><% } %></select></form></div>
-  <% } %>
 </div>
 
 <% if (!n) { %>
-  <div class="card"><p class="muted">No audit has issued PACs yet. PACs appear here once they are issued from PAC Creation.</p></div>
+  <div class="card"><p class="muted">No engagement has issued PACs yet. PACs appear here once they are issued from PAC Creation.</p></div>
 <% } else { %>
 <form method="post" action="/pacs/sequence" class="card">
   <input type="hidden" name="_csrf" value="<%= csrf %>"><input type="hidden" name="n" value="<%= n.id %>">

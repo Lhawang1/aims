@@ -11,7 +11,7 @@ const exporter = require('../exporter');
 const reports = require('../reports');
 const fs = require('fs');
 const path = require('path');
-const { flash, requireRole, forbidden, notFound } = require('../middleware');
+const { flash, requireRole, forbidden, notFound, engagement, sentEngagements } = require('../middleware');
 
 const staff = requireRole('AUDIT_HEAD', 'AUDITOR');
 const S = lib.rich.sanitize;
@@ -24,8 +24,9 @@ function rows(u) {
 }
 
 function dashboard(req, res, extra = {}) {
+  const eng = engagement(req, res, sentEngagements());
   res.render('pacs/index', {
-    title: 'PAC Dashboard', list: rows(req.user), notificationOf, attachmentsOf: (id) => files.attachmentsOf('pac', id),
+    title: 'PAC Dashboard', list: rows(req.user).filter((p) => !eng || p.notification_id === eng), notificationOf, attachmentsOf: (id) => files.attachmentsOf('pac', id),
     generated: db.reports.find((r) => r.kind === 'PAC Draft').sort((a, b) => b.id - a.id).slice(0, 8),
     created: req.query.report ? db.reports.get(req.query.report) : null,
     form: extra.form || {}, errors: extra.errors || {}, warning: extra.warning || null, open: extra.open || null,
@@ -42,10 +43,11 @@ const sequencePacs = (nid) => db.pacs.find((p) => !p.archived && p.status !== 'D
 
 router.get('/sequence', staff, (req, res) => {
   const audits = sequenceAudits();
-  const n = audits.find((x) => x.id === Number(req.query.n)) || audits[0] || null;
+  const nid = engagement(req, res, audits, { required: true });
+  const n = audits.find((x) => x.id === nid) || null;
   res.render('pacs/sequence', {
     title: 'Generate PAC Sequence', audits, n, list: n ? sequencePacs(n.id).map((p) => ({ ...p, a: lib.analysisOf(p.id) || {}, label: lib.pacStatusLabel(p) })) : [],
-    auditLabel: (x) => `AUD-${x.fy}-${lib.pad3(x.id)} · ${lib.unitName(x.plant_id)} · ${lib.fmtDate(x.start_date)} to ${lib.fmtDate(x.end_date)}`,
+    auditLabel: (x) => `${lib.engagementLabel(x)} · ${lib.unitName(x.plant_id)}`,
   });
 });
 
@@ -56,12 +58,12 @@ router.post('/sequence', staff, (req, res) => {
   const known = new Set(pacs.map((p) => p.id));
   if (!pacs.length || order.length !== pacs.length || new Set(order).size !== order.length || order.some((id) => !known.has(id))) {
     flash(req, 'error', 'The PAC list changed while you were arranging it. Reload the page and try again.');
-    return res.redirect(`/pacs/sequence?n=${nid}`);
+    return res.redirect(`/pacs/sequence?eng=${nid}`);
   }
   order.forEach((id, i) => db.pacs.update(id, { sequence: i + 1, sequenced_by: req.user.id, sequenced_at: now() }));
   lib.trail(req.user.id, 'pac_sequence_saved', 'notification', nid, { order: order.map((id) => db.pacs.get(id)?.pac_no) });
   flash(req, 'success', `PAC sequence saved: ${order.length} PAC(s) in priority order.`);
-  res.redirect(`/pacs/sequence?n=${nid}`);
+  res.redirect(`/pacs/sequence?eng=${nid}`);
 });
 
 // ---- Draft PAC report: the PACs of one plant raised in a date range, as one PDF saved to the DMS ----
@@ -160,13 +162,13 @@ function validate(d, issuing) {
   if (!d.plant_id) e.push('Plant is required.');
   if (d.notification_id) {
     const n = db.notifications.get(d.notification_id);
-    if (!n || ['Draft', 'Cancelled'].includes(n.status)) e.push('Choose a sent audit notification.');
+    if (!n || ['Draft', 'Cancelled'].includes(n.status)) e.push('Choose a sent engagement (Engagement Reference).');
     else if (d.plant_id && n.plant_id !== d.plant_id) e.push('Plant must match the plant of the audit notification.');
   }
   if (d.division_id && lib.plantOfUnit(d.division_id)?.id !== d.plant_id) e.push('The division does not belong to the selected plant.');
   if (d.unit_id && lib.unit(d.unit_id)?.parent_id !== d.division_id) e.push('The unit does not belong to the selected division.');
   if (issuing) {
-    if (!d.notification_id) e.push('Audit notification is required.');
+    if (!d.notification_id) e.push('Engagement Reference is required.');
     if (!d.division_id) e.push('Division is required.');
     if (!d.unit_id) e.push('Unit is required.');
     if (!d.recipient_user_id) e.push('PAC Recipient is required.');
@@ -227,7 +229,8 @@ function render(res, req, p, errors = [], headErrors = []) {
 }
 
 router.get('/new', staff, (req, res) => {
-  const n = req.query.notification ? db.notifications.get(req.query.notification) : null;
+  // New PACs start in the engagement picked in the Engagement Reference selector, if any.
+  const n = db.notifications.get(req.query.notification || req.session.eng || 0) || null;
   render(res, req, { status: 'Draft', notification_id: n?.id || null, plant_id: n?.plant_id || null });
 });
 

@@ -23,11 +23,11 @@
 
 <form id="pacForm" method="post" action="/pacs<%= p.id ? '/' + p.id : '' %>?_csrf=<%= csrf %>" enctype="multipart/form-data" data-progress>
   <section class="sect">
-    <h2>Audit details</h2><p class="sub">Linked to the audit notification. Dates and PAC number are filled in automatically.</p>
+    <h2>Audit details</h2><p class="sub">Linked to the engagement notification. Dates and PAC number are filled in automatically.</p>
     <div class="grid g4">
-      <div class="span2"><label class="req" for="pac-notification">Audit notification</label>
+      <div class="span2"><label class="req" for="pac-notification">Engagement Reference</label>
         <select id="pac-notification" name="notification_id" <%= dis %>><option value="">Select</option>
-          <% for (const n of notifications) { %><option value="<%= n.id %>" data-plant="<%= n.plant_id %>" data-from="<%= lib.isoDate(n.start_date) %>" data-to="<%= lib.isoDate(n.end_date) %>" <%= p.notification_id === n.id ? 'selected' : '' %>>#<%= n.id %> · <%= lib.unitName(n.plant_id) %> · <%= lib.fyLabel(n.fy) %></option><% } %>
+          <% for (const n of notifications) { %><option value="<%= n.id %>" data-plant="<%= n.plant_id %>" data-from="<%= lib.isoDate(n.start_date) %>" data-to="<%= lib.isoDate(n.end_date) %>" <%= p.notification_id === n.id ? 'selected' : '' %>><%= lib.engagementLabel(n) %> · <%= lib.unitName(n.plant_id) %></option><% } %>
         </select></div>
       <div><label for="pac-from">From Date</label><input id="pac-from" type="text" value="<%= lib.isoDate(notification?.start_date) %>" placeholder="Auto" readonly></div>
       <div><label for="pac-to">To Date</label><input id="pac-to" type="text" value="<%= lib.isoDate(notification?.end_date) %>" placeholder="Auto" readonly></div>

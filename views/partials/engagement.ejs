@@ -1,0 +1,10 @@
+<% if (typeof engagement !== 'undefined' && engagement) { %>
+<form method="get" class="eng-bar" role="search" aria-label="Engagement Reference">
+  <label for="eng-ref">Engagement Reference</label>
+  <select id="eng-ref" name="eng" data-autosubmit>
+    <% if (!engagement.required) { %><option value="all" <%= engagement.selected ? '' : 'selected' %>>All engagements</option><% } %>
+    <% if (!engagement.options.length) { %><option value="" disabled selected>No engagement yet</option><% } %>
+    <% for (const e of engagement.options) { %><option value="<%= e.id %>" <%= engagement.selected === e.id ? 'selected' : '' %>><%= e.label %></option><% } %>
+  </select>
+</form>
+<% } %>

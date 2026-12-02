@@ -251,3 +251,8 @@ td .file-link .icon { width: 13px; height: 13px; }
 .wf-move { display: flex; gap: 4px; flex: none; }
 @media (max-width: 640px) { .wf-item { margin-left: 0; } .wf-item::before { display: none; } }
 @media (prefers-reduced-motion: reduce) { .wf-item { transition: none; } }
+
+/* ───────── Engagement Reference selector (top of every PAC page) ───────── */
+.eng-bar { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; margin: 0 0 16px; padding: 12px 16px; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; }
+.eng-bar label { margin: 0; font-weight: 700; white-space: nowrap; }
+.eng-bar select { min-width: min(360px, 100%); width: auto; max-width: 100%; }

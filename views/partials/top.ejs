@@ -25,7 +25,7 @@
   nav.push({ group: null, items: [{ href: '/', label: 'Dashboard', icon: 'layout-dashboard' }] });
   if (staff) nav.push({ group: 'Audit', items: [
     { href: '/plans', label: 'Audit Plan', icon: 'calendar-days' },
-    { href: '/notifications', label: 'Notification', icon: 'bell' },
+    { href: '/notifications', label: 'Engagement Notification', icon: 'bell' },
   ] });
   // PAC flow in order: create → sequence → analysis → the three responses → Audit Head comment → history → result.
   nav.push({ group: 'PAC', items: [
@@ -121,3 +121,4 @@
 <% for (const f of flash) { %>
   <div class="flash <%= f.type %>" role="<%= f.type === 'error' ? 'alert' : 'status' %>"><%= f.msg %></div>
 <% } %>
+<%- include('engagement') %>

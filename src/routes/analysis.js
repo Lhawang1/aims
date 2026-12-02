@@ -10,7 +10,7 @@ const files = require('../files');
 const exporter = require('../exporter');
 const reports = require('../reports');
 const path = require('path');
-const { flash, forbidden, notFound } = require('../middleware');
+const { flash, forbidden, notFound, engagement, sentEngagements } = require('../middleware');
 
 const S = lib.rich.sanitize;
 // Audit staff see PAC Analysis; only the Audit Head fills it in and sends the draft.
@@ -24,7 +24,8 @@ function listFor(u) {
 
 router.get('/', (req, res) => {
   if (!canSeeList(req.user)) return forbidden(res);
-  res.render('analysis/index', { title: 'PAC Analysis Dashboard', list: listFor(req.user), plantName: null });
+  const eng = engagement(req, res, sentEngagements());
+  res.render('analysis/index', { title: 'PAC Analysis Dashboard', list: listFor(req.user).filter((p) => !eng || p.notification_id === eng), plantName: null });
 });
 
 router.get('/export', async (req, res) => {
