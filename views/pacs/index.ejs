@@ -1,0 +1,78 @@
+<%- include('../partials/top') %>
+<% const dispoPill = { Report: 'b-info', Verbal: 'b-warn', Waived: 'b-gray' };
+   const err = (k) => errors[k] ? `<div class="err-text">${errors[k]}</div>` : ''; %>
+<div class="page-head">
+  <div><h1>PAC Dashboard</h1><p class="sub">Potential audit comments raised during audits</p></div>
+  <div class="actions">
+    <details class="dropdown"><summary class="btn secondary">Export <%- icon('chevron-down') %></summary>
+      <div class="menu"><a href="/pacs/export?format=xlsx"><%- icon('download') %>Export Excel</a><a href="/pacs/export?format=pdf"><%- icon('file-text') %>Export PDF</a></div></details>
+    <button class="btn secondary" type="button" data-modal-open="pac-draft-report"><%- icon('file-text') %>Generate Draft Report</button>
+    <a class="btn" href="/pacs/new"><%- icon('plus') %>New PAC</a>
+  </div>
+</div>
+<% if (created) { %><div class="banner"><span><b>Draft PAC report generated:</b> <%= created.title %>.</span><a class="end" href="/pacs/reports/<%= created.id %>/download">Download PDF</a></div><% } %>
+
+<form id="pacBulk" method="post" action="/pacs/bulk"><input type="hidden" name="_csrf" value="<%= csrf %>"></form>
+<div class="selbar" data-selbar="pac" data-one="PAC" data-many="PACs" hidden>
+  <span data-sel-count></span>
+  <span class="acts">
+    <button class="btn sm" form="pacBulk" name="action" value="issue">Issue to recipients</button>
+    <button class="btn sm secondary" form="pacBulk" name="action" value="export-xlsx">Export Excel</button>
+    <button class="btn sm secondary" form="pacBulk" name="action" value="export-pdf">Export PDF</button>
+    <button class="btn sm danger" form="pacBulk" name="action" value="delete" data-confirm-dialog="delete-confirm">Delete (Draft only)</button>
+  </span>
+</div>
+
+<div class="table-wrap"><table data-table data-noun="entries">
+  <thead><tr>
+    <th data-filter="none" data-sort="none"><input type="checkbox" data-check-all="pac" aria-label="Select all on this page"></th>
+    <th data-default-sort="asc">PAC ID</th><th>Observation Title</th><th data-filter="select">Plant</th>
+    <th data-filter="date">Start Date</th><th data-filter="date">End Date</th><th data-filter="select">Disposition</th><th data-filter="select">Type of Findings</th><th>Attachment</th>
+  </tr></thead>
+  <tbody>
+  <% if (!list.length) { %><tr><td colspan="9" class="empty">No PACs yet. Click "New PAC" to raise one.</td></tr><% } %>
+  <% for (const p of list) { const n = notificationOf(p); const att = attachmentsOf(p.id); const label = p.disposition || p.status; %>
+    <tr>
+      <td><input type="checkbox" name="ids" value="<%= p.id %>" form="pacBulk" data-row="pac" data-label="<%= p.pac_no %>" aria-label="Select <%= p.pac_no %>"></td>
+      <td class="nowrap"><b><%= p.pac_no %></b></td>
+      <td><a href="/pacs/<%= p.id %>"><%= p.title %></a></td>
+      <td><%= lib.unitName(p.plant_id) %></td>
+      <td class="nowrap"><%= lib.isoDate(n?.start_date) %></td><td class="nowrap"><%= lib.isoDate(n?.end_date) %></td>
+      <td data-value="<%= label %>"><span class="badge <%= dispoPill[p.disposition] || (p.status === 'Draft' ? 'b-gray' : 'b-teal') %>"><%= label %></span></td>
+      <td><%= p.finding_type || '' %></td>
+      <td><% if (att.length) { %><a class="file-link" href="/attachments/<%= att[0].id %>"><%- icon('paperclip') %><%= att[0].original_name %></a><%= att.length > 1 ? ` +${att.length - 1}` : '' %><% } else { %><span class="muted">No file</span><% } %></td>
+    </tr>
+  <% } %>
+  </tbody>
+</table></div>
+
+<% if (generated.length) { %>
+<section class="card" style="margin-top:16px">
+  <div class="card-head"><div><h2>Draft PAC reports</h2><p class="card-sub">Saved to the DMS folder</p></div></div>
+  <ul class="tasks"><% for (const r of generated) { %><li><a href="/pacs/reports/<%= r.id %>/download"><span class="badge b-info">Draft</span><span><%= r.title %> · <span class="muted"><%= lib.fmtDateTime(r.created_at) %></span></span><%- icon('download', 'go') %></a></li><% } %></ul>
+</section>
+<% } %>
+
+<% { const mine = open === 'pac-draft-report'; const f = mine ? form : {}; %>
+<dialog class="modal sm" id="pac-draft-report" aria-labelledby="pac-draft-report-h" <%= mine ? 'data-open' : '' %>>
+  <form method="post" action="/pacs/reports">
+    <input type="hidden" name="_csrf" value="<%= csrf %>">
+    <div class="modal-h"><h2 id="pac-draft-report-h">Draft PAC Report</h2><button class="modal-x" data-modal-close aria-label="Close">×</button></div>
+    <div class="modal-b">
+      <div class="banner blue">Puts every PAC raised for the plant in the date range into one PDF (condition, criteria, cause, effect, recommendation) for review.</div>
+      <div><label class="req">Choose Plant</label><%- include('../partials/plant-select', { name: 'plant_id', value: f.plant_id, required: true, placeholder: 'Select', attrs: errors.plant_id && mine ? 'class="invalid"' : '' }) %><%- mine ? err('plant_id') : '' %></div>
+      <div class="grid g2">
+        <div><label class="req" for="pdr-from">Select From Date</label><input id="pdr-from" type="date" name="from" value="<%= f.from || '' %>" required><%- mine ? err('from') : '' %></div>
+        <div><label class="req" for="pdr-to">Select To Date</label><input id="pdr-to" type="date" name="to" value="<%= f.to || '' %>" required class="<%= mine && errors.to ? 'invalid' : '' %>"><%- mine ? err('to') : '' %></div>
+      </div>
+      <label class="check"><input type="checkbox" name="include_drafts" value="1" <%= !mine || f.include_drafts ? 'checked' : '' %>> Include my PACs still in Draft</label>
+      <% if (mine && warning) { %><div class="result warn"><%= warning %></div><% } %>
+    </div>
+    <div class="modal-f"><button class="btn">Generate Report</button><button class="btn ghost" data-modal-close>Close</button></div>
+  </form>
+</dialog>
+<% } %>
+
+<dialog class="modal sm confirm" id="delete-confirm"><div class="modal-b"><h2>Delete <span data-confirm-count>1</span> draft PAC(s)?</h2><p class="muted">Only your own drafts are deleted, with their attachments. Issued PACs are skipped. This cannot be undone.</p></div>
+  <div class="modal-f end"><button class="btn ghost" data-modal-close>Cancel</button><button class="btn danger" data-confirm-ok>Delete</button></div></dialog>
+<%- include('../partials/bottom') %>

@@ -1,0 +1,20 @@
+<%- include('../partials/top') %>
+<div class="page-head"><h1>Apply for Audit Clearance</h1><div class="actions"><a class="btn ghost" href="/clearance">Back</a></div></div>
+<%- include('../partials/errors') %>
+<form method="post" action="/clearance" class="card" style="max-width:760px">
+  <input type="hidden" name="_csrf" value="<%= csrf %>">
+  <dl class="kv" style="margin-bottom:14px">
+    <dt>Applicant</dt><dd><%= user.name %> (<%= user.emp_id %>)</dd>
+    <dt>Designation</dt><dd><%= user.designation || '—' %></dd>
+    <dt>Plant</dt><dd><%= lib.unitName(user.plant_id) || '—' %></dd>
+  </dl>
+  <div class="grid g2">
+    <div><label class="req" for="purpose">Purpose</label><select id="purpose" name="purpose" required><option value="">Select…</option><% for (const p of lib.CLEARANCE_PURPOSES) { %><option <%= c.purpose === p ? 'selected' : '' %>><%= p %></option><% } %></select></div>
+    <div><label for="purpose_detail">Details</label><input id="purpose_detail" type="text" name="purpose_detail" value="<%= c.purpose_detail || '' %>" placeholder="e.g. deputation to …; required for Other"></div>
+    <div><label class="req" for="from_date">Effective date</label><input id="from_date" type="date" name="from_date" value="<%= c.from_date || '' %>" required></div>
+    <div><label for="to_date">End date (if applicable)</label><input id="to_date" type="date" name="to_date" value="<%= c.to_date || '' %>"></div>
+    <div class="span-all"><label for="remarks">Remarks</label><textarea id="remarks" name="remarks"><%= c.remarks || '' %></textarea></div>
+  </div>
+  <div class="form-actions"><button class="btn">Submit application</button></div>
+</form>
+<%- include('../partials/bottom') %>

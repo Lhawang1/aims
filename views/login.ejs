@@ -1,0 +1,32 @@
+<%- include('partials/top') %>
+<section class="auth-art" aria-hidden="true">
+  <div class="brand" style="padding:0;border:0">
+    <span class="brand-logo"><img src="/static/dgpc-logo.jpg" alt="Druk Green Power Corporation Limited" width="90" height="90"></span>
+    <span class="brand-text"><strong>Audit Information Management System</strong><small>Accountability &amp; Excellence</small></span>
+  </div>
+  <div>
+    <h2>Every audit, from plan to clearance.</h2>
+    <p>Plan engagements, raise and analyse findings, route management responses, track external audit paras and issue audit clearances in one place.</p>
+  </div>
+  <div class="foot">Internal Audit Department · <%= orgName %></div>
+</section>
+<section class="auth-panel">
+  <div class="auth-card">
+    <div class="org">
+      <img src="/static/dgpc-logo.jpg" alt="DGPC logo" width="88" height="88">
+      <span><strong><%= orgName %></strong><small>Internal Audit</small></span>
+    </div>
+    <h1>Sign in</h1>
+    <p class="lead">Use your Employee ID and AIMS password.</p>
+    <% if (error) { %><div class="flash error" role="alert"><%= error %></div><% } %>
+    <form method="post" action="/login" class="stack">
+      <input type="hidden" name="_csrf" value="<%= csrf %>">
+      <input type="hidden" name="next" value="<%= next %>">
+      <div><label for="emp_id">Employee ID</label><input id="emp_id" type="text" name="emp_id" value="<%= empId %>" inputmode="numeric" autocomplete="username" placeholder="e.g. 004521" required autofocus></div>
+      <div><label for="password">Password</label><input id="password" type="password" name="password" autocomplete="current-password" required></div>
+      <button class="btn">Sign in</button>
+    </form>
+    <p class="muted sm" style="margin-top:20px">Forgotten your password? Ask the Master Data Admin / HR to reset it.</p>
+  </div>
+</section>
+<%- include('partials/bottom') %>

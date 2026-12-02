@@ -1,0 +1,6 @@
+<% if (typeof errors !== 'undefined' && errors.length) { %>
+<div class="flash error" role="alert">
+  <strong>Please fix the following:</strong>
+  <ul><% for (const e of errors) { %><li><%= e %></li><% } %></ul>
+</div>
+<% } %>

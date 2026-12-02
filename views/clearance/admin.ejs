@@ -1,0 +1,28 @@
+<%- include('../partials/top') %>
+<div class="page-head"><div><h1>Audit Clearance Applications</h1><p class="muted">Review applications. The accountability check is shown as a decision aid; your decision is final.</p></div></div>
+<nav class="tabs">
+  <% for (const [s, l] of [['Pending', 'Pending'], ['Issued', 'Issued'], ['WithHeld', 'Withheld'], ['', 'All']]) { %>
+    <a href="/clearance/admin?status=<%= s %>" class="<%= status === s ? 'active' : '' %>"><%= l %></a>
+  <% } %>
+</nav>
+<form class="filters" method="get" action="/clearance/admin">
+  <input type="hidden" name="status" value="<%= status %>">
+  <div class="grow"><label>Search</label><input type="search" name="q" value="<%= query.q || '' %>" placeholder="Employee ID, name, purpose, clearance no."></div>
+  <div><button class="btn secondary">Filter</button></div>
+</form>
+<div class="table-wrap"><table>
+  <thead><tr><th>Employee ID</th><th>Name</th><th>Purpose</th><th>Raised On</th><th>Accountability check</th><th>Status</th><th>Clearance No.</th><th></th></tr></thead>
+  <tbody>
+  <% if (!list.length) { %><tr><td colspan="8" class="empty">No applications.</td></tr><% } %>
+  <% for (const c of list) { %>
+    <tr>
+      <td><code><%= c.u.emp_id %></code></td><td><%= c.u.name %></td><td><%= c.purpose %></td><td class="nowrap sm"><%= lib.fmtDate(c.created_at) %></td>
+      <td><% if (c.flags === null) { %><span class="muted sm">—</span><% } else if (c.flags) { %><span class="badge b-warn"><%= c.flags %> open observation(s)</span><% } else { %><span class="badge b-ok">None found</span><% } %></td>
+      <td><span class="badge <%= c.status === 'Issued' ? 'b-ok' : c.status === 'WithHeld' ? 'b-bad' : 'b-info' %>"><%= c.status %></span></td>
+      <td class="nowrap"><%= c.clearance_no || '' %></td>
+      <td><a href="/clearance/admin/<%= c.id %>"><%= c.status === 'Pending' ? 'Review' : 'View' %></a></td>
+    </tr>
+  <% } %>
+  </tbody>
+</table></div>
+<%- include('../partials/bottom') %>

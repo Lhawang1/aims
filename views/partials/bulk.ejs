@@ -1,0 +1,19 @@
+<%# Bulk action bar (Edit data / Move to trash / Restore). locals: bulk, trash, formId %>
+<div class="bulkbar" data-bulk>
+  <select name="action" form="<%= formId %>" data-bulk-action aria-label="Action">
+    <option value="">Actions…</option>
+    <% if (!trash) { %><option value="edit">Edit data</option><option value="trash">Move to trash</option><% } else { %><option value="restore">Restore</option><% } %>
+  </select>
+  <select name="column" form="<%= formId %>" data-bulk-column hidden aria-label="Column">
+    <option value="">Column…</option>
+    <% for (const [k, c] of Object.entries(bulk)) { %><option value="<%= k %>"><%= c.label %></option><% } %>
+  </select>
+  <% for (const [k, c] of Object.entries(bulk)) { %>
+  <select name="value" form="<%= formId %>" data-bulk-value="<%= k %>" hidden disabled aria-label="<%= c.label %> value">
+    <option value="">Value…</option>
+    <% for (const v of c.values) { %><option value="<%= v.value %>"><%= v.label %></option><% } %>
+  </select>
+  <% } %>
+  <button class="btn sm" form="<%= formId %>">Submit</button>
+  <span class="muted sm" data-bulk-count>0 selected</span>
+</div>

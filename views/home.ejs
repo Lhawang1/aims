@@ -1,0 +1,31 @@
+<%- include('partials/top') %>
+<div class="page-head">
+  <div><h1>Dashboard</h1><p class="sub"><%= lib.ROLES[user.role] %><%= user.plant_id ? ' · ' + lib.unitName(user.plant_id) : '' %></p></div>
+</div>
+
+<% if (admin) { %>
+<section class="kpis four" aria-label="Master data">
+  <a class="kpi" href="/master/users"><span class="kpi-l">Active users</span><span class="kpi-n"><%= admin.users %></span><span class="kpi-s">In User Information</span></a>
+  <a class="kpi" href="/master/structure"><span class="kpi-l">Plants</span><span class="kpi-n"><%= admin.plants %></span><span class="kpi-s">In DGPC Structure</span></a>
+  <a class="kpi" href="/master/processes"><span class="kpi-l">Process mappings</span><span class="kpi-n"><%= admin.processes %></span><span class="kpi-s">Active Process Nos</span></a>
+  <a class="kpi" href="/emails?status=Failed"><span class="kpi-l">Failed emails</span><span class="kpi-n"><%= admin.failed %></span><span class="kpi-s">Check addresses in Master Data</span></a>
+</section>
+<% } %>
+
+<div class="dash-row dash-row-a">
+  <section class="card">
+    <div class="card-head"><div><h2>Waiting on you</h2><p class="card-sub">Management responses and other actions</p></div></div>
+    <% if (tasks.length) { %>
+      <ul class="tasks"><% for (const t of tasks) { %><li><a href="<%= t.href %>"><span class="count"><%= t.count %></span><span><%= t.label %></span><%- icon('arrow-right', 'go') %></a></li><% } %></ul>
+    <% } else { %><div class="empty-inline">Nothing needs your attention right now.</div><% } %>
+  </section>
+  <section class="card">
+    <div class="card-head"><div><h2>My audit clearance</h2><p class="card-sub">Latest applications</p></div><a class="link-sm" href="/clearance">View all</a></div>
+    <% if (myClearances.length) { %>
+      <ul class="tasks"><% for (const c of myClearances) { %>
+        <li><a href="/clearance"><span class="badge <%= c.status === 'Issued' ? 'b-ok' : c.status === 'WithHeld' ? 'b-bad' : 'b-warn' %>"><%= c.status %></span><span><%= c.purpose %> · raised <%= lib.fmtDate(c.created_at) %></span><%- icon('arrow-right', 'go') %></a></li>
+      <% } %></ul>
+    <% } else { %><div class="empty-inline">You have not applied for audit clearance. Apply from <a href="/clearance">My Clearance</a> before a transfer, deputation or retirement.</div><% } %>
+  </section>
+</div>
+<%- include('partials/bottom') %>

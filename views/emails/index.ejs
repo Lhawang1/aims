@@ -1,0 +1,32 @@
+<%- include('../partials/top') %>
+<div class="page-head">
+  <div><h1>Email Log</h1><p class="muted">Every notification email, with delivery status. Failed emails are retried automatically up to the configured limit.</p></div>
+</div>
+<% if (!smtp) { %><div class="flash warn">SMTP is not configured, so emails are saved as .eml files in <code>data/outbox</code> instead of being delivered. Set SMTP_HOST and related settings in <code>.env</code> to send real email.</div><% } %>
+<div class="stats">
+  <% for (const [s, n] of Object.entries(counts)) { %><a class="stat" href="/emails?status=<%= s %>" style="text-decoration:none;color:inherit"><div class="n"><%= n %></div><div class="l"><%= s %></div></a><% } %>
+</div>
+<form class="filters" method="get" action="/emails">
+  <div><label>Status</label><select name="status"><option value="">All</option><% for (const s of Object.keys(counts)) { %><option <%= query.status === s ? 'selected' : '' %>><%= s %></option><% } %></select></div>
+  <div><label>Type</label><select name="type"><option value="">All</option><% for (const t of ['notification', 'pac', 'observation', 'report', 'clearance']) { %><option <%= query.type === t ? 'selected' : '' %>><%= t %></option><% } %></select></div>
+  <div class="grow"><label>Search</label><input type="search" name="q" value="<%= query.q || '' %>" placeholder="Recipient, subject, error"></div>
+  <div><button class="btn secondary">Filter</button></div>
+</form>
+<div class="table-wrap"><table>
+  <thead><tr><th>#</th><th>Queued</th><th>To</th><th>Subject</th><th>Status</th><th class="num">Attempts</th><th>Detail</th><th></th></tr></thead>
+  <tbody>
+  <% if (!list.length) { %><tr><td colspan="8" class="empty">No emails.</td></tr><% } %>
+  <% for (const e of list) { %>
+    <tr>
+      <td><a href="/emails/<%= e.id %>"><%= e.id %></a></td>
+      <td class="nowrap sm"><%= lib.fmtDateTime(e.created_at) %></td>
+      <td class="sm"><%= e.to_addr %></td><td><%= e.subject %></td>
+      <td><span class="badge <%= e.status === 'Sent' ? 'b-ok' : e.status === 'Failed' ? 'b-bad' : 'b-info' %>"><%= e.status %></span></td>
+      <td class="num"><%= e.attempts %> / <%= e.max_attempts %></td>
+      <td class="sm"><%= e.status === 'Sent' ? e.delivery_note : e.last_error || '' %></td>
+      <td><% if (e.status === 'Failed') { %><form method="post" action="/emails/<%= e.id %>/retry" class="inline"><input type="hidden" name="_csrf" value="<%= csrf %>"><button class="btn sm secondary">Retry</button></form><% } %></td>
+    </tr>
+  <% } %>
+  </tbody>
+</table></div>
+<%- include('../partials/bottom') %>

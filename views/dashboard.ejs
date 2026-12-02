@@ -1,0 +1,7 @@
+<% if (typeof html === 'undefined') { %><%# An app started before the React update still passes `d`: show the previous template until it is restarted. %><%- include('dashboard.ejs.old') %><% } else { %><%- include('partials/top') %>
+<%# Dashboard body is a React island: rendered to HTML on the server (works without JavaScript),
+    then hydrated by /static/dashboard.bundle.js so the year switch updates in place. Source: client/Dashboard.jsx %>
+<div id="dashboard-root"><%- html %></div>
+<script type="application/json" id="dashboard-data"><%- json %></script>
+<script src="/static/dashboard.bundle.js?v=<%= assetV %>" defer></script>
+<%- include('partials/bottom') %><% } %>

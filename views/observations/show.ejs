@@ -1,0 +1,90 @@
+<%- include('../partials/top') %>
+<%
+  const ro = editable ? '' : 'readonly';
+  const order = ['direct', 'supervisory', 'plant_head', 'responded'];
+  const at = order.indexOf(o.stage);
+  const who = { direct: a.direct_user_id, supervisory: a.supervisory_user_id, plant_head: a.plant_head_user_id };
+%>
+<div class="page-head">
+  <div><h1>Audit Observation Draft</h1><p class="sub"><%= o.ref_no %> · <%= lib.unitName(o.plant_id) %></p></div>
+  <div class="actions">
+    <% for (const s of myStages) { %><a class="btn" href="/responses/<%= s %>/<%= o.id %>">My <%= lib.STAGE_LABEL[s] %> comment</a><% } %>
+    <% if (!editable) { %><span class="badge b-gray">View only</span><% } %>
+    <a class="back-link" href="/observations">‹ Back to Observations</a>
+  </div>
+</div>
+
+<form method="post" action="/observations/<%= o.id %>">
+  <input type="hidden" name="_csrf" value="<%= csrf %>">
+  <div class="green-head muted-green"><h2>Audit Observation Draft</h2><span><span class="muted-on-green"><%= o.ref_no %></span> <span class="tag"><%= o.status === 'Closed' ? 'Closed' : label %></span></span></div>
+  <div class="green-body">
+    <div class="grid" style="grid-template-columns: 220px 1fr">
+      <div><label class="req" for="plant_id">Plant</label><%- include('../partials/plant-select', { name: 'plant_id', value: o.plant_id, required: true, placeholder: 'Select', attrs: `id="plant_id" ${editable ? '' : 'disabled'}` }) %></div>
+      <div><label class="req" for="title">Heading</label><input id="title" type="text" name="title" value="<%= o.title %>" required <%= ro %>></div>
+    </div>
+
+    <div class="carry">
+      <div class="carry-h"><span>• Carried over from PAC and PAC Analysis</span><small>Read only · Source PAC <a href="/pacs/<%= p.id %>"><%= p.pac_no %></a></small></div>
+      <dl>
+        <div><dt>Observation title</dt><dd><%= p.title %></dd></div>
+        <div><dt>Risk</dt><dd>Likelihood <%= a.likelihood || '-' %> · Impact <%= a.impact || '-' %> · <span class="badge <%= lib.riskPill(a.risk) %>"><%= a.risk || '-' %></span></dd></div>
+        <div><dt>Condition</dt><dd class="rich"><%- lib.rich.sanitize(p.condition_text) %></dd></div>
+        <div><dt>Criteria</dt><dd class="rich"><%- lib.rich.sanitize(p.criteria_text) || '—' %></dd></div>
+        <div><dt>Cause</dt><dd class="rich"><%- lib.rich.sanitize(a.cause || p.cause_text) || '—' %></dd></div>
+        <div><dt>Implication</dt><dd class="rich"><%- lib.rich.sanitize(a.implication) || '—' %></dd></div>
+        <div><dt>Recommendation</dt><dd class="rich"><%- lib.rich.sanitize(a.recommendation || p.recommendation) || '—' %></dd></div>
+        <div><dt>Accountability</dt><dd>Direct: <%= lib.userName(a.direct_user_id) %> · Supervisory: <%= lib.userName(a.supervisory_user_id) %></dd></div>
+      </dl>
+    </div>
+
+    <div class="grid g2">
+      <% for (const [k, label] of [['introduction', 'Introduction'], ['scope', 'Scope'], ['objective', 'Objective'], ['executive_summary', 'Executive Summary'], ['coverage_limitation', 'Coverage and Limitation Acknowledgement']]) { %>
+        <div><label for="<%= k %>"><%= label %></label><textarea id="<%= k %>" name="<%= k %>" data-rich <%= ro %>><%- lib.rich.sanitize(o[k]) %></textarea></div>
+      <% } %>
+    </div>
+    <% if (editable) { %><div class="form-actions"><button class="btn">Save</button><a class="btn ghost" href="/observations">Cancel</a></div><% } %>
+  </div>
+</form>
+
+<div class="dash-row dash-row-b">
+  <section class="card">
+    <div class="card-head"><div><h2>Response routing</h2><p class="card-sub">Direct → Supervisory → Plant Head</p></div></div>
+    <ol class="timeline">
+      <% ['direct', 'supervisory', 'plant_head'].forEach((s, i) => { %>
+        <li class="<%= at > i ? 'done' : at === i ? 'current' : '' %>"><strong><%= lib.STAGE_LABEL[s] %></strong><br><span class="sm muted"><%= lib.userName(who[s]) %></span></li>
+      <% }) %>
+      <li class="<%= o.status === 'Closed' ? 'done' : at === 3 ? 'current' : '' %>"><strong>Closed by Internal Audit</strong><% if (o.closed_at) { %><br><span class="sm muted"><%= lib.fmtDate(o.closed_at) %></span><% } %></li>
+    </ol>
+  </section>
+  <section class="card">
+    <div class="card-head"><div><h2>Management comments</h2><p class="card-sub">Submitted comments and evidence</p></div></div>
+    <% for (const x of responses) { %>
+      <div class="section-title"><%= lib.STAGE_LABEL[x.stage] %></div>
+      <% if (x.r && x.r.submitted_at) { %>
+        <div class="rich"><%- lib.rich.sanitize(x.r.comment) %></div>
+        <p class="sm muted"><%= lib.userName(x.r.user_id) %> · <%= lib.fmtDateTime(x.r.submitted_at) %></p>
+        <% for (const f of x.attachments) { %><div><a class="file-link link-sm" href="/attachments/<%= f.id %>"><%- icon('paperclip') %><%= f.original_name %></a></div><% } %>
+      <% } else { %><p class="muted sm">Pending.</p><% } %>
+    <% } %>
+  </section>
+  <div>
+    <% if (isHead) { %>
+    <section class="card">
+      <div class="card-head"><h2><%= o.status === 'Open' ? 'Close observation' : 'Closed' %></h2></div>
+      <% if (o.status === 'Open') { %>
+        <% if (o.stage !== 'responded') { %><p class="muted sm">Comments are still pending. You can close it anyway if the matter is resolved.</p><% } %>
+        <form method="post" action="/observations/<%= o.id %>/close" class="stack">
+          <input type="hidden" name="_csrf" value="<%= csrf %>">
+          <div><label for="closure_remarks">Closure remarks</label><textarea id="closure_remarks" name="closure_remarks" required></textarea></div>
+          <button class="btn">Close observation</button>
+        </form>
+      <% } else { %>
+        <p class="pre"><%= o.closure_remarks %></p>
+        <form method="post" action="/observations/<%= o.id %>/reopen"><input type="hidden" name="_csrf" value="<%= csrf %>"><button class="btn ghost sm">Reopen</button></form>
+      <% } %>
+    </section>
+    <% } %>
+    <%- include('../partials/attachments', { list: attachments, uploadTo: canUpload ? '/attachments/observation/' + o.id : null, heading: 'Observation files' }) %>
+  </div>
+</div>
+<%- include('../partials/bottom') %>

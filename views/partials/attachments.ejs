@@ -1,0 +1,22 @@
+<%# locals: list (attachments), uploadTo (url or null), heading %>
+<section class="card">
+  <div class="card-head"><h2><%= typeof heading !== 'undefined' ? heading : 'Supporting files' %></h2><span class="muted"><%= list.length %> file(s)</span></div>
+  <% if (list.length) { %>
+  <ul class="files">
+    <% for (const a of list) { %>
+    <li>
+      <a href="/attachments/<%= a.id %>"><%= a.original_name %></a>
+      <% if (/^(image\/|application\/pdf|text\/plain)/.test(a.mime || '')) { %><a class="muted sm" href="/attachments/<%= a.id %>?view=1" target="_blank" rel="noopener">view</a><% } %>
+      <span class="muted sm"><%= lib.fmtSize(a.size) %> · <%= lib.userName(a.uploaded_by) %> · <%= lib.fmtDateTime(a.uploaded_at) %></span>
+    </li>
+    <% } %>
+  </ul>
+  <% } else { %><p class="muted">No files attached yet.</p><% } %>
+  <% if (typeof uploadTo !== 'undefined' && uploadTo) { %>
+  <form method="post" action="<%= uploadTo %>?_csrf=<%= csrf %>" enctype="multipart/form-data" class="upload-form" data-progress>
+    <input type="file" name="files" multiple required>
+    <button class="btn sm">Upload</button>
+    <div class="progress" hidden><div class="bar"></div><span class="pct"></span></div>
+  </form>
+  <% } %>
+</section>

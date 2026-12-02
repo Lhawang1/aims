@@ -1,0 +1,24 @@
+<%- include('../partials/top') %>
+<div class="page-head">
+  <div><h1>PAC Analysis Dashboard</h1><p class="sub">PACs the Auditor Head marked as Report, waiting for analysis</p></div>
+  <div class="actions"><details class="dropdown"><summary class="btn secondary">Export <%- icon('chevron-down') %></summary>
+    <div class="menu"><a href="/analysis/export?format=xlsx"><%- icon('download') %>Export Excel</a><a href="/analysis/export?format=pdf"><%- icon('file-text') %>Export PDF</a></div></details></div>
+</div>
+<% if (plantName) { %><div class="banner"><%- icon('shield-check') %><span>Showing PACs for <b><%= plantName %></b>. You see only the PACs your role allows.</span></div><% } %>
+<div class="table-wrap"><table data-table data-filter-row-search="all" data-noun="entries">
+  <thead><tr><th data-default-sort="asc">PAC ID</th><th>Observation / PAC Title</th><th data-filter="select">Likelihood</th><th data-filter="select">Impact</th><th data-filter="select">Status</th><th data-filter="select">Root Cause Type</th></tr></thead>
+  <tbody>
+  <% if (!list.length) { %><tr><td colspan="6" class="empty">No PACs are waiting for analysis.</td></tr><% } %>
+  <% for (const p of list) { %>
+    <tr>
+      <td class="nowrap"><b><a href="/analysis/<%= p.id %>"><%= p.pac_no %></a></b></td>
+      <td><%= p.title %></td>
+      <td data-value="<%= p.a.likelihood || '' %>"><% if (p.a.likelihood) { %><span class="badge <%= lib.riskPill(p.a.likelihood) %>"><%= p.a.likelihood %></span><% } %></td>
+      <td data-value="<%= p.a.impact || '' %>"><% if (p.a.impact) { %><span class="badge <%= lib.riskPill(p.a.impact) %>"><%= p.a.impact %></span><% } %></td>
+      <td data-value="<%= p.label %>"><span class="badge b-info"><%= p.label %></span></td>
+      <td><%= p.a.root_cause_type || '' %></td>
+    </tr>
+  <% } %>
+  </tbody>
+</table></div>
+<%- include('../partials/bottom') %>

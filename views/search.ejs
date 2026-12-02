@@ -1,0 +1,16 @@
+<%- include('partials/top') %>
+<div class="page-head"><div><h1>Search</h1><p class="sub"><%= q ? `Results for “${q}”` : 'Search PACs, observations, external audit entries, audit plan lines and users.' %></p></div></div>
+<% if (q && q.length < 2) { %><div class="flash info">Type at least two characters.</div><% } %>
+<% if (q.length >= 2 && !groups.length) { %><div class="card empty-state"><p>Nothing you can access matches “<%= q %>”.</p><p class="muted sm">Try a reference number such as PAC-2026-0001, a title word, or an employee ID.</p></div><% } %>
+<% for (const g of groups) { %>
+<section class="card flush">
+  <div class="card-head pad"><h2><%= g.label %></h2><span class="muted sm"><%= g.items.length + g.more %> found</span></div>
+  <ul class="results">
+    <% for (const i of g.items) { %>
+      <li><a href="<%= i.href %>"><span class="ref"><%= i.ref %></span><span class="t"><%= i.title %></span><span class="muted sm"><%= i.meta %></span></a></li>
+    <% } %>
+  </ul>
+  <% if (g.more) { %><p class="muted sm pad"><%= g.more %> more; refine your search.</p><% } %>
+</section>
+<% } %>
+<%- include('partials/bottom') %>

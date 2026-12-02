@@ -1,0 +1,27 @@
+<%- include('../partials/top') %>
+<% const label = { direct: 'Direct', supervisory: 'Supervisory', plant_head: 'Plant Head' }; %>
+<div class="page-head">
+  <div><h1><%= heading %> <span class="badge b-gray">Draft</span></h1><p class="sub"><%= p.pac_no %> · <%= o.ref_no %></p></div>
+  <div class="actions"><a class="back-link" href="/responses/<%= stage %>">‹ Back to Dashboard</a></div>
+</div>
+<form method="post" action="/responses/<%= stage %>/<%= o.id %>?_csrf=<%= csrf %>" enctype="multipart/form-data" class="sect" data-progress>
+  <div class="grid g2">
+    <div><label>Draft Heading</label><input type="text" value="<%= o.title %>" readonly></div>
+    <div><label>User Status</label><input type="text" value="<%= r.submitted_at ? 'Submitted' : 'Pending' %>" readonly></div>
+    <% if (note && !lib.rich.isEmpty(note)) { %><div class="span-all"><label>Plant Head's note to you</label><div class="readbox rich"><%- lib.rich.sanitize(note) %></div></div><% } %>
+    <div class="span-all"><label class="req" for="comment">User Comment</label><textarea id="comment" name="comment" data-rich <%= editable ? '' : 'readonly' %>><%- lib.rich.sanitize(r.comment) %></textarea></div>
+    <% for (const x of others) { %>
+      <div><label><%= label[x.stage] %> Comment</label><div class="readbox rich"><%- x.r ? lib.rich.sanitize(x.r.comment) : '<span class="muted">No comment yet.</span>' %></div>
+        <% for (const f of x.attachments) { %><div><a class="file-link link-sm" href="/attachments/<%= f.id %>"><%- icon('paperclip') %><%= f.original_name %></a></div><% } %></div>
+    <% } %>
+    <div class="span-all"><label>Upload Evidences</label>
+      <% if (attachments.length) { %><ul class="files grid2"><% for (const f of attachments) { %><li><a class="file-link" href="/attachments/<%= f.id %>"><%- icon('download') %><%= f.original_name %></a> <span class="muted sm"><%= lib.fmtSize(f.size) %></span></li><% } %></ul><% } %>
+      <% if (editable) { %><input type="file" name="files" multiple data-dropzone data-accept=".pdf,.jpg,.jpeg,.png,.doc,.docx,.xls,.xlsx" data-max-mb="10"><div class="hint">pdf, jpg, png, docx, xlsx · max 10 MB each · you can add more than one</div><% } %>
+    </div>
+  </div>
+  <% if (editable) { %>
+  <div class="form-actions"><button class="btn">Update Data</button><span class="muted sm">Saves your comment and files, marks your status as Submitted and returns to the dashboard.</span>
+    <div class="progress" hidden><div class="bar"></div><span class="pct"></span></div></div>
+  <% } else { %><p class="muted sm" style="margin-top:14px">Submitted <%= lib.fmtDateTime(r.submitted_at) %>. Comments cannot be changed after submission.</p><% } %>
+</form>
+<%- include('../partials/bottom') %>

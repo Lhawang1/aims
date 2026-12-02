@@ -1,0 +1,67 @@
+<%- include('../partials/top') %>
+<%
+  const cd = causeEdit ? '' : 'disabled', cro = causeEdit ? '' : 'readonly';
+  const rd = riskEdit ? '' : 'disabled', rro = riskEdit ? '' : 'readonly';
+  const userSel = (name, val) => `<select id="${name}" name="${name}" ${rd} ${riskEdit ? 'required' : ''}><option value="">Select</option>${plantUsers.map((u) => `<option value="${u.id}" ${val === u.id ? 'selected' : ''}>${lib.rich.sanitize(u.name)} - ${u.emp_id}</option>`).join('')}</select>`;
+%>
+<div class="page-head">
+  <div><h1>PAC Analysis Details <span class="badge b-info"><%= label %></span></h1></div>
+  <div class="actions"><a class="back-link" href="/analysis">‹ Back to PAC Analysis Dashboard</a></div>
+</div>
+<% if (observation) { %><div class="banner"><%- icon('badge-check') %><span>Observation <b><%= observation.ref_no %></b> was created by <%= lib.user(a.sent_by)?.name %> on <%= lib.fmtDateTime(a.sent_at) %> and sent to <%= lib.userName(a.direct_user_id) %>.</span><a class="end" href="/observations/<%= observation.id %>">Open observation</a></div><% } %>
+<div class="strip">
+  <span>Plant: <b><%= lib.unitName(p.plant_id) %></b></span>
+  <span>Audit: <b><%= notification ? `#${notification.id} · ${lib.fyLabel(notification.fy)}` : '—' %></b></span>
+  <span>Unit: <b><%= lib.unitName(p.unit_id) || '—' %></b></span>
+  <span>Disposition: <b><%= p.disposition %></b> · set by <%= lib.user(p.disposition_by)?.name %> on <%= lib.fmtDate(p.disposition_at) %></span>
+</div>
+
+<form method="post" action="/analysis/<%= p.id %>">
+<input type="hidden" name="_csrf" value="<%= csrf %>">
+<div class="tri">
+  <section class="col">
+    <div class="col-h red"><h2>Observation Details</h2><small>From the original PAC · read only</small></div>
+    <div class="col-b">
+      <div><span class="label">Observation Title</span><div class="readbox"><%= p.title %></div></div>
+      <div><span class="label">Condition</span><div class="readbox rich"><%- lib.rich.sanitize(p.condition_text) %></div></div>
+      <div><span class="label">Criteria</span><div class="readbox rich"><%- lib.rich.sanitize(p.criteria_text) || '—' %></div></div>
+      <% if (!lib.rich.isEmpty(p.effect_text)) { %><div><span class="label">Effect</span><div class="readbox rich"><%- lib.rich.sanitize(p.effect_text) %></div></div><% } %>
+      <% if (attachments.length) { %><div><span class="label">Attachments</span><% for (const f of attachments) { %><div><a class="file-link link-sm" href="/attachments/<%= f.id %>"><%- icon('paperclip') %><%= f.original_name %></a></div><% } %></div><% } %>
+    </div>
+  </section>
+  <section class="col">
+    <div class="col-h orange"><h2>Cause and Effect</h2><small>Filled during analysis</small></div>
+    <div class="col-b">
+      <div><label class="req" for="root_cause_type">Root Cause Type</label><select id="root_cause_type" name="root_cause_type" <%= cd %>><option value="">Select</option><% for (const r of lib.ROOT_CAUSE_TYPES) { %><option <%= a.root_cause_type === r ? 'selected' : '' %>><%= r %></option><% } %></select></div>
+      <div><label for="cause">Cause</label><textarea id="cause" name="cause" data-rich <%= cro %>><%- lib.rich.sanitize(a.cause) %></textarea></div>
+      <div><label class="req" for="implication">Implication</label><textarea id="implication" name="implication" data-rich <%= cro %>><%- lib.rich.sanitize(a.implication) %></textarea></div>
+      <div><label for="recommendation">Recommendation</label><textarea id="recommendation" name="recommendation" data-rich <%= cro %>><%- lib.rich.sanitize(a.recommendation) %></textarea></div>
+    </div>
+  </section>
+  <section class="col">
+    <div class="col-h green"><h2>Risk Analysis and Accountability</h2><small>Plant Head only</small></div>
+    <div class="col-b">
+      <% if (!riskEdit) { %><div class="lock-note"><%- icon('key-round') %>Read only. Only the Plant Head can edit this section.</div><% } %>
+      <div class="grid g2">
+        <div><label class="<%= riskEdit ? 'req' : '' %>" for="likelihood">Likelihood</label><select id="likelihood" name="likelihood" <%= rd %>><option value="">Select</option><% for (const r of ['High', 'Medium', 'Low']) { %><option <%= a.likelihood === r ? 'selected' : '' %>><%= r %></option><% } %></select></div>
+        <div><label class="<%= riskEdit ? 'req' : '' %>" for="impact">Impact</label><select id="impact" name="impact" <%= rd %>><option value="">Select</option><% for (const r of ['High', 'Medium', 'Low']) { %><option <%= a.impact === r ? 'selected' : '' %>><%= r %></option><% } %></select></div>
+      </div>
+      <div class="risk-box" data-risk="<%= a.risk || '' %>"><span>Risk Rating (from risk matrix)</span><span id="risk-preview" class="badge <%= lib.riskPill(a.risk) %>"><%= a.risk || '—' %></span></div>
+      <div><label for="plant_head_comment">Plant Head Comment</label><textarea id="plant_head_comment" name="plant_head_comment" data-rich <%= rro %>><%- lib.rich.sanitize(a.plant_head_comment) %></textarea></div>
+      <hr>
+      <div><label class="<%= riskEdit ? 'req' : '' %>" for="direct_user_id">Direct Accountability</label><%- userSel('direct_user_id', a.direct_user_id) %></div>
+      <div><label for="direct_comment">Direct Accountability Comment</label><textarea id="direct_comment" name="direct_comment" data-rich placeholder="Comment for the directly accountable person" <%= rro %>><%- lib.rich.sanitize(a.direct_comment) %></textarea></div>
+      <hr>
+      <div><label class="<%= riskEdit ? 'req' : '' %>" for="supervisory_user_id">Supervisory Accountability</label><%- userSel('supervisory_user_id', a.supervisory_user_id) %></div>
+      <div><label for="supervisory_comment">Supervisory Comment</label><textarea id="supervisory_comment" name="supervisory_comment" data-rich placeholder="Comment for the supervisor" <%= rro %>><%- lib.rich.sanitize(a.supervisory_comment) %></textarea></div>
+    </div>
+  </section>
+</div>
+<div class="form-foot">
+  <% if (causeEdit || riskEdit) { %><button class="btn" name="action" value="update">Update</button><% } %>
+  <button class="btn" name="action" value="send" <%= canSend && !observation ? '' : 'disabled' %>>Send Draft</button>
+  <span class="note"><%= observation ? 'Draft already sent. A PAC can create only one Observation.' : (a.direct_user_id ? `Send Draft creates the Observation and notifies ${lib.userName(a.direct_user_id)}. It can be sent only once.` : 'Send Draft creates the Observation and notifies the Direct Accountability person. It can be sent only once.') %><% if (!observation && missing.length && canSend) { %> Still needed: <%= missing.join(', ') %>.<% } %></span>
+  <span class="meta"><%= a.sent_at ? `Draft sent by ${lib.user(a.sent_by)?.name} · ${lib.fmtDateTime(a.sent_at)}` : a.updated_by ? `Last updated by ${lib.user(a.updated_by)?.name} · ${lib.fmtDateTime(a.updated_at)}` : '' %></span>
+</div>
+</form>
+<%- include('../partials/bottom') %>

@@ -1,0 +1,129 @@
+<%- include('partials/top') %>
+<%
+  const pad = (n) => String(n).padStart(2, '0');
+  // Donut geometry: 2px surface gap between segments (dataviz spacer rule).
+  const R = 52, C = 2 * Math.PI * R, total = d.byStage.reduce((s, x) => s + x.count, 0);
+  let offset = 0;
+  const segs = d.byStage.filter((s) => s.count).map((s) => {
+    const len = (s.count / total) * C;
+    const gap = d.byStage.filter((x) => x.count).length > 1 ? 2 : 0;
+    const seg = { ...s, dash: Math.max(len - gap, 0.5), offset };
+    offset += len;
+    return seg;
+  });
+%>
+<div class="page-head">
+  <div>
+    <h1>Dashboard</h1>
+    <p class="sub">Overview of audits, PAC, observations and responses<%= d.plantName ? ' · ' + d.plantName : '' %></p>
+  </div>
+  <form method="get" action="/" class="fy-picker">
+    <label for="fy" class="visually-hidden">Financial year</label>
+    <select id="fy" name="fy" data-autosubmit>
+      <% for (const y of d.years) { %><option value="<%= y.y %>" <%= y.y === d.fy ? 'selected' : '' %>><%= y.label %></option><% } %>
+    </select>
+    <noscript><button class="btn sm secondary">Show</button></noscript>
+  </form>
+</div>
+
+<section class="kpis" aria-label="Key figures for <%= d.fyLabel %>">
+  <% for (const k of d.kpis) { %>
+    <<%= k.href ? 'a' : 'div' %> class="kpi" <%- k.href ? `href="${k.href}"` : '' %>>
+      <span class="kpi-l"><%= k.label %></span>
+      <span class="kpi-n"><%= pad(k.value) %></span>
+      <span class="kpi-s"><%= k.sub %></span>
+    </<%= k.href ? 'a' : 'div' %>>
+  <% } %>
+</section>
+
+<div class="dash-row dash-row-a">
+  <section class="card">
+    <div class="card-head">
+      <div><h2>Audits currently in process</h2><p class="card-sub"><%= d.inProcess.length %> active audit<%= d.inProcess.length === 1 ? '' : 's' %></p></div>
+      <a class="link-sm" href="/notifications">View all</a>
+    </div>
+    <% if (!d.inProcess.length) { %>
+      <div class="empty-inline">No audits are in fieldwork, analysis or awaiting responses for <%= d.fyLabel %>.<% if (user.role === 'AUDIT_HEAD') { %> Generate an audit notification to start one.<% } %></div>
+    <% } else { %>
+    <div class="table-wrap plain"><table>
+      <thead><tr><th>Audit / reference</th><th>Stage</th><th>Progress</th><th class="num">Due date</th></tr></thead>
+      <tbody>
+        <% for (const p of d.inProcess.slice(0, 6)) { %>
+        <tr>
+          <td><a class="row-title" href="/notifications"><%= p.title %></a><span class="row-sub"><%= p.ref %> · <%= p.plant %></span></td>
+          <td><span class="badge <%= p.pill %>"><%= p.stage %></span></td>
+          <td><span class="meter" role="img" aria-label="<%= p.progress %>% complete"><span style="width:<%= p.progress %>%"></span></span><span class="meter-v"><%= p.progress %>%</span></td>
+          <td class="num nowrap"><%= p.end_date ? lib.fmtDate(p.end_date) : '—' %></td>
+        </tr>
+        <% } %>
+      </tbody>
+    </table></div>
+    <% } %>
+  </section>
+
+  <section class="card">
+    <div class="card-head"><div><h2>Audits by status</h2><p class="card-sub"><%= total %> audit<%= total === 1 ? '' : 's' %> this cycle</p></div></div>
+    <div class="donut-wrap">
+      <svg class="donut" viewBox="0 0 140 140" role="img" aria-label="Audits by status: <%= d.byStage.map((s) => `${s.stage} ${s.count}`).join(', ') %>">
+        <circle cx="70" cy="70" r="<%= R %>" fill="none" stroke="var(--line-soft)" stroke-width="16"/>
+        <% for (const s of segs) { %>
+          <circle class="seg" cx="70" cy="70" r="<%= R %>" fill="none" stroke="<%= s.color %>" stroke-width="16"
+            stroke-dasharray="<%= s.dash.toFixed(2) %> <%= (C - s.dash).toFixed(2) %>" stroke-dashoffset="<%= (-s.offset).toFixed(2) %>"
+            transform="rotate(-90 70 70)"><title><%= s.stage %>: <%= s.count %> (<%= Math.round(s.count / total * 100) %>%)</title></circle>
+        <% } %>
+        <text x="70" y="68" text-anchor="middle" class="donut-n"><%= pad(total) %></text>
+        <text x="70" y="86" text-anchor="middle" class="donut-l">audits</text>
+      </svg>
+      <ul class="legend">
+        <% for (const s of d.byStage) { %>
+          <li><span class="dot" style="background:<%= s.color %>"></span><span><%= s.stage %></span><b><%= pad(s.count) %></b></li>
+        <% } %>
+      </ul>
+    </div>
+  </section>
+</div>
+
+<div class="dash-row dash-row-b">
+  <section class="card">
+    <div class="card-head"><div><h2>PAC overview</h2><p class="card-sub">Potential audit comments</p></div><% if (user.role !== 'PLANT_HEAD') { %><a class="link-sm" href="/pacs">Open PAC</a><% } %></div>
+    <div class="big-n"><span><%= pad(d.pac.total) %></span><small>total PAC</small></div>
+    <div class="stackbar" role="img" aria-label="<%= d.pac.parts.map((p) => `${p.label} ${p.count}`).join(', ') %>">
+      <% if (d.pac.total) { for (const p of d.pac.parts) { if (!p.count) continue; %><span style="flex:<%= p.count %>;background:<%= p.color %>" title="<%= p.label %>: <%= p.count %>"></span><% } } %>
+    </div>
+    <ul class="legend rows">
+      <% for (const p of d.pac.parts) { %><li><span class="dot" style="background:<%= p.color %>"></span><span><%= p.label %></span><b><%= p.count %></b></li><% } %>
+      <% if (d.pac.closed) { %><li class="muted"><span class="dot hollow"></span><span>Closed as Verbal / Waived</span><b><%= d.pac.closed %></b></li><% } %>
+    </ul>
+  </section>
+
+  <section class="card">
+    <div class="card-head"><div><h2>Observation responses</h2><p class="card-sub">Submitted vs required</p></div></div>
+    <ul class="bars">
+      <% for (const r of d.responses) { const pct = r.required ? Math.round(r.done / r.required * 100) : 0; %>
+        <li>
+          <div class="bars-top"><span><%= r.label %></span><b><%= r.done %> / <%= r.required %></b></div>
+          <span class="meter wide <%= r.stage === 'plant_head' ? 'amber' : '' %>" role="img" aria-label="<%= r.label %>: <%= r.done %> of <%= r.required %>"><span style="width:<%= pct %>%"></span></span>
+        </li>
+      <% } %>
+    </ul>
+    <div class="overdue"><span>Overdue responses</span><b class="<%= d.overdue ? 'bad' : '' %>"><%= d.overdue %></b></div>
+    <p class="hint">Overdue: past the report's response deadline, or 30 days after the observation was raised.</p>
+  </section>
+
+  <section class="card">
+    <div class="card-head"><div><h2>External audit</h2><p class="card-sub">RAA and statutory audits</p></div><% if (user.role !== 'PLANT_HEAD') { %><a class="link-sm" href="/external">Open</a><% } %></div>
+    <div class="tiles">
+      <div><b><%= pad(d.external.audits) %></b><span>Audits</span></div>
+      <div><b><%= pad(d.external.points) %></b><span>Points raised</span></div>
+      <div><b><%= pad(d.external.resolved) %></b><span>Resolved</span></div>
+    </div>
+    <div class="bars-top"><span>Resolution progress</span><b><%= d.external.pct %>%</b></div>
+    <span class="meter wide blue" role="img" aria-label="<%= d.external.pct %>% resolved"><span style="width:<%= d.external.pct %>%"></span></span>
+    <div class="next-due">
+      <% if (d.external.next) { %>
+        <span>Next due: <%= d.external.next.label %></span><b class="<%= d.external.next.overdue ? 'bad' : '' %>"><%= lib.fmtDate(d.external.next.date) %><%= d.external.next.overdue ? ' · overdue' : '' %></b>
+      <% } else { %><span class="muted">No open external audit points with a target date.</span><% } %>
+    </div>
+  </section>
+</div>
+<%- include('partials/bottom') %>

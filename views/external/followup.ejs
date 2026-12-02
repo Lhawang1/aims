@@ -1,0 +1,31 @@
+<%- include('../partials/top') %>
+<div class="page-head"><div><h1>Follow-up Report</h1><p class="muted">For the selected year and quarter: external audit items, plus internal observations raised in the quarter or still open from earlier. Saved to the DMS folder and emailed.</p></div></div>
+<%- include('../partials/errors') %>
+<div class="split">
+  <section class="card">
+    <div class="card-head"><h2>Generated follow-up reports</h2></div>
+    <div class="table-wrap"><table>
+      <thead><tr><th>Report</th><th>Items</th><th>Generated</th><th>By</th><th></th></tr></thead>
+      <tbody>
+      <% if (!list.length) { %><tr><td colspan="5" class="empty">No follow-up reports yet.</td></tr><% } %>
+      <% for (const r of list) { const pr = JSON.parse(r.params_json || '{}'); %>
+        <tr><td><%= r.title %></td><td class="sm"><%= pr.externals %> external · <%= pr.internals %> internal</td><td class="nowrap sm"><%= lib.fmtDateTime(r.created_at) %></td><td class="sm"><%= lib.user(r.created_by)?.name %></td>
+          <td><a href="/external/followup/<%= r.id %>/download">Download</a></td></tr>
+      <% } %>
+      </tbody>
+    </table></div>
+  </section>
+  <form method="post" action="/external/followup" class="card">
+    <input type="hidden" name="_csrf" value="<%= csrf %>">
+    <div class="card-head"><h2>Generate</h2></div>
+    <div class="stack">
+      <div class="grid g2">
+        <div><label class="req" for="year">Year</label><input id="year" type="number" name="year" min="2000" max="2100" value="<%= form.year %>" required></div>
+        <div><label class="req" for="quarter">Quarter</label><select id="quarter" name="quarter" required><% for (const q of lib.QUARTERS) { %><option <%= form.quarter === q ? 'selected' : '' %>><%= q %></option><% } %></select></div>
+      </div>
+      <div><label for="extra">Additional recipients</label><input id="extra" type="text" name="extra" value="<%= form.extra || '' %>" placeholder="optional, comma separated"></div>
+    </div>
+    <div class="form-actions"><button class="btn">Generate Follow-up Report</button></div>
+  </form>
+</div>
+<%- include('../partials/bottom') %>

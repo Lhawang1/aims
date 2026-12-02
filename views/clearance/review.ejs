@@ -1,0 +1,63 @@
+<%- include('../partials/top') %>
+<div class="page-head">
+  <div><h1>Clearance review: <%= u.name %></h1><p class="muted">Raised <%= lib.fmtDateTime(c.created_at) %></p></div>
+  <div class="actions"><a class="btn ghost" href="/clearance/admin">Back</a></div>
+</div>
+<div class="split">
+<div>
+  <section class="card">
+    <div class="card-head"><h2>Application</h2><span class="badge <%= c.status === 'Issued' ? 'b-ok' : c.status === 'WithHeld' ? 'b-bad' : 'b-info' %>"><%= c.status %></span></div>
+    <dl class="kv">
+      <dt>Employee ID</dt><dd><code><%= u.emp_id %></code></dd>
+      <dt>Name</dt><dd><%= u.name %></dd>
+      <dt>Designation</dt><dd><%= u.designation || '—' %></dd>
+      <dt>Plant</dt><dd><%= lib.unitName(u.plant_id) || '—' %></dd>
+      <dt>Purpose</dt><dd><%= c.purpose %><%= c.purpose_detail ? ' (' + c.purpose_detail + ')' : '' %></dd>
+      <dt>Effective</dt><dd><%= lib.fmtDate(c.from_date) %><%= c.to_date ? ' – ' + lib.fmtDate(c.to_date) : '' %></dd>
+      <% if (c.remarks) { %><dt>Remarks</dt><dd class="pre"><%= c.remarks %></dd><% } %>
+      <% if (c.status !== 'Pending') { %>
+        <dt>Decided</dt><dd><%= lib.fmtDateTime(c.decided_at) %> by <%= lib.userName(c.decided_by) %></dd>
+        <% if (c.clearance_no) { %><dt>Clearance No.</dt><dd><%= c.clearance_no %> · <a href="/clearance/<%= c.id %>/certificate">Certificate (PDF)</a></dd><% } %>
+        <% if (c.decision_remarks) { %><dt>Decision remarks</dt><dd class="pre"><%= c.decision_remarks %></dd><% } %>
+      <% } %>
+    </dl>
+  </section>
+
+  <section class="card">
+    <div class="card-head"><h2>Accountability check</h2><span class="muted sm"><%= c.status === 'Pending' ? 'live' : 'as at decision' %></span></div>
+    <% if (!flags.length) { %>
+      <div class="flash success">No open observations name <%= u.name %> as Direct, Supervisory or Plant Head accountability.</div>
+    <% } else { %>
+      <div class="flash warn"><%= u.name %> is accountable on <%= flags.length %> open observation(s). This is a decision aid; you may still issue the clearance.</div>
+      <div class="table-wrap"><table>
+        <thead><tr><th>Observation</th><th>Plant</th><th>Role</th><th>Waiting on</th></tr></thead>
+        <tbody><% for (const f of flags) { %><tr><td><a href="/observations/<%= f.id %>"><%= f.ref_no %></a> <%= f.title %></td><td><%= f.plant %></td><td class="sm"><%= f.roles.join(', ') %></td><td class="sm"><%= f.stage %></td></tr><% } %></tbody>
+      </table></div>
+    <% } %>
+  </section>
+</div>
+<div>
+  <% if (c.status === 'Pending') { %>
+  <form method="post" action="/clearance/admin/<%= c.id %>" class="card">
+    <input type="hidden" name="_csrf" value="<%= csrf %>">
+    <div class="card-head"><h2>Decision</h2></div>
+    <div class="stack">
+      <div><label for="decision_remarks">Remarks</label><textarea id="decision_remarks" name="decision_remarks"></textarea><div class="hint">Required when withholding; sent to the applicant.</div></div>
+      <% if (flags.length) { %>
+      <label class="check"><input type="checkbox" id="acknowledge" name="acknowledge" value="1"> I have reviewed the <%= flags.length %> open item(s) above and am issuing the clearance anyway.</label>
+      <% } %>
+    </div>
+    <div class="form-actions">
+      <button class="btn" name="decision" value="Issued" id="issue-btn">Issue clearance</button>
+      <button class="btn danger" name="decision" value="WithHeld">Withhold</button>
+    </div>
+  </form>
+  <% } %>
+  <section class="card">
+    <div class="card-head"><h2>Previous applications</h2></div>
+    <% if (!history.length) { %><p class="muted">None.</p><% } %>
+    <ul class="tasks"><% for (const h of history) { %><li><a href="/clearance/admin/<%= h.id %>"><span class="badge"><%= h.status %></span><span><%= h.purpose %> · <%= lib.fmtDate(h.created_at) %></span></a></li><% } %></ul>
+  </section>
+</div>
+</div>
+<%- include('../partials/bottom') %>

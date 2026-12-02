@@ -1,0 +1,145 @@
+'use strict';
+/** Observations (Figma "Observation(s) Dashboard", "Audit Observation Draft", Draft/Final report modals). */
+const router = require('express').Router();
+const fs = require('fs');
+const path = require('path');
+const { db, now } = require('../db');
+const lib = require('../lib');
+const files = require('../files');
+const mailer = require('../mailer');
+const reports = require('../reports');
+const access = require('../access');
+const { flash, requireRole, forbidden, notFound } = require('../middleware');
+
+// Everyone can view observations and download the reports; Internal Audit and Plant Heads can edit and generate.
+const editors = requireRole(...access.OBSERVATION_EDITORS);
+const S = lib.rich.sanitize;
+
+function page(req, res, extra = {}) {
+  const list = db.observations.all().sort((a, b) => a.id - b.id).map((o) => ({ ...o, pac: db.pacs.get(o.pac_id) || {} }));
+  const generated = db.reports.find((r) => r.kind === 'Draft' || r.kind === 'Final').sort((a, b) => b.id - a.id); // all of them: nothing hidden
+  res.render('observations/index', {
+    title: 'Observation(s) Dashboard', list, generated, canEdit: access.canEditObservation(req.user),
+    form: extra.form || {}, errors: extra.errors || {}, warning: extra.warning || null, open: extra.open || null,
+    created: req.query.report ? db.reports.get(req.query.report) : null,
+  });
+}
+
+router.get('/', (req, res) => page(req, res));
+router.get('/reports', (req, res) => res.redirect('/observations'));
+
+/** Generate Draft or Final report (FR-B6). */
+router.post('/reports', editors, async (req, res) => {
+  const kind = req.body.kind === 'Final' ? 'Final' : 'Draft';
+  const modal = kind === 'Final' ? 'final-report' : 'draft-report';
+  const form = { kind, plant_id: req.body.plant_id, from: req.body.from, to: req.body.to, latest: req.body.latest };
+  const errors = {};
+  if (!form.plant_id) errors.plant_id = 'Choose a plant.';
+  if (!form.from) errors.from = 'Select the from date.';
+  if (!form.to) errors.to = 'Select the to date.';
+  else if (form.from && form.to < form.from) errors.to = 'To Date must be on or after From date.';
+  if (form.latest && form.from && form.latest < form.from) errors.latest = 'Latest Date must be on or after From date.';
+  if (Object.keys(errors).length) return page(req, res, { form, errors, open: modal });
+
+  let obs = db.observations.find((o) => String(o.plant_id) === String(form.plant_id) && lib.inRange(o.created_at, form.from, form.to)).sort((a, b) => a.id - b.id);
+  const cutoff = form.latest || '9999-12-31';
+  if (kind === 'Final') obs = obs.filter((o) => db.responses.count((r) => r.observation_id === o.id && r.submitted_at && r.submitted_at.slice(0, 10) <= cutoff));
+  if (!obs.length) {
+    const warning = kind === 'Final'
+      ? `No observations with a response were found for ${lib.unitName(form.plant_id)} between ${lib.isoDate(form.from)} and ${lib.isoDate(form.to)}. No report was created.`
+      : `No observations were found for ${lib.unitName(form.plant_id)} between ${lib.isoDate(form.from)} and ${lib.isoDate(form.to)}. No report was created.`;
+    return page(req, res, { form, warning, open: modal });
+  }
+  const file = await reports.observationReport(kind, obs, { plant_id: Number(form.plant_id), from: form.from, to: form.to, latest: form.latest });
+  const rep = db.reports.insert({
+    kind, title: `${kind} report · ${lib.unitName(form.plant_id)} · ${form.from} to ${form.to}`,
+    params_json: JSON.stringify({ ...form, observation_ids: obs.map((o) => o.id) }),
+    file_path: file, file_name: path.basename(file), created_by: req.user.id, created_at: now(),
+  });
+  const to = new Set(lib.usersByRole('AUDIT_HEAD').map((h) => h.email).filter(Boolean));
+  const ph = lib.plantHeadOf(form.plant_id);
+  if (ph?.email) to.add(ph.email);
+  for (const o of obs) {
+    const a = lib.analysisOf(o.pac_id) || {};
+    for (const id of [a.direct_user_id, a.supervisory_user_id, a.plant_head_user_id]) { const u = lib.user(id); if (u?.email) to.add(u.email); }
+  }
+  mailer.queue({
+    to: [...to], subject: `${kind} Internal Audit Report: ${lib.unitName(form.plant_id)}`,
+    text: `Please find attached the ${kind.toLowerCase()} internal audit report for ${lib.unitName(form.plant_id)} covering ${lib.fmtDate(form.from)} to ${lib.fmtDate(form.to)} (${obs.length} observation(s)).${form.latest ? `\nResponses received up to ${lib.fmtDate(form.latest)} are included.` : ''}\n\nHead, Internal Audit`,
+    attachments: [{ filename: rep.file_name, path: file }], relatedType: 'report', relatedId: rep.id, userId: req.user.id,
+  });
+  lib.trail(req.user.id, 'report_generated', 'report', rep.id, { kind, observations: obs.length });
+  res.redirect(`/observations?report=${rep.id}`);
+});
+
+router.get('/reports/:id/download', (req, res) => {
+  const r = db.reports.get(req.params.id);
+  if (!r || !['Draft', 'Final'].includes(r.kind) || !fs.existsSync(r.file_path)) return notFound(res, 'The report file is missing from the DMS folder.');
+  res.download(r.file_path, r.file_name);
+});
+
+// ---- observation draft ----
+function load(req, res) {
+  const o = db.observations.get(req.params.id);
+  if (!o) { notFound(res); return null; }
+  if (!access.canViewObservation(req.user, o)) { forbidden(res); return null; }
+  return o;
+}
+
+router.get('/:id', (req, res) => {
+  const o = load(req, res);
+  if (!o) return;
+  const responses = ['direct', 'supervisory', 'plant_head'].map((stage) => {
+    const r = db.responses.findOne((x) => x.observation_id === o.id && x.stage === stage);
+    return { stage, r, attachments: r ? files.attachmentsOf('response', r.id) : [] };
+  });
+  res.render('observations/show', {
+    title: `Observation ${o.ref_no}`, o, p: db.pacs.get(o.pac_id) || {}, a: lib.analysisOf(o.pac_id) || {}, responses,
+    editable: access.canEditObservation(req.user) && o.status === 'Open',
+    canUpload: o.status === 'Open' && (access.canEditObservation(req.user) || access.accountableStage(req.user, o).length > 0), isHead: req.user.role === 'AUDIT_HEAD',
+    attachments: files.attachmentsOf('observation', o.id), myStages: access.accountableStage(req.user, o),
+    label: lib.pacStatusLabel(db.pacs.get(o.pac_id) || {}), errors: [],
+  });
+});
+
+router.post('/:id', editors, (req, res) => {
+  const o = load(req, res);
+  if (!o) return;
+  if (o.status !== 'Open') return forbidden(res, 'Closed observations cannot be edited.');
+  const b = req.body;
+  const plantId = Number(b.plant_id) || null;
+  const heading = String(b.title || '').trim();
+  const errs = [];
+  if (!plantId || lib.unit(plantId)?.type !== 'plant') errs.push('Plant is required.');
+  if (!heading) errs.push('Heading is required.');
+  if (errs.length) { errs.forEach((e) => flash(req, 'error', e)); return res.redirect(`/observations/${o.id}`); }
+  const patch = { plant_id: plantId, title: heading, updated_at: now() };
+  for (const k of ['introduction', 'scope', 'objective', 'executive_summary', 'coverage_limitation']) patch[k] = S(b[k]);
+  db.observations.update(o.id, patch);
+  lib.trail(req.user.id, 'observation_updated', 'observation', o.id);
+  flash(req, 'success', 'Observation draft saved.');
+  res.redirect(`/observations/${o.id}`);
+});
+
+router.post('/:id/close', requireRole('AUDIT_HEAD'), (req, res) => {
+  const o = load(req, res);
+  if (!o) return;
+  const remarks = String(req.body.closure_remarks || '').trim();
+  if (o.status !== 'Open') { flash(req, 'error', 'This observation is already closed.'); return res.redirect(`/observations/${o.id}`); }
+  if (!remarks) { flash(req, 'error', 'Enter closure remarks.'); return res.redirect(`/observations/${o.id}`); }
+  db.observations.update(o.id, { status: 'Closed', closure_remarks: remarks, closed_at: now(), updated_at: now() });
+  lib.trail(req.user.id, 'observation_closed', 'observation', o.id, { remarks, stage: o.stage });
+  flash(req, 'success', `Observation ${o.ref_no} closed.`);
+  res.redirect(`/observations/${o.id}`);
+});
+
+router.post('/:id/reopen', requireRole('AUDIT_HEAD'), (req, res) => {
+  const o = load(req, res);
+  if (!o) return;
+  db.observations.update(o.id, { status: 'Open', closed_at: null, updated_at: now() });
+  lib.trail(req.user.id, 'observation_reopened', 'observation', o.id);
+  flash(req, 'success', `Observation ${o.ref_no} reopened.`);
+  res.redirect(`/observations/${o.id}`);
+});
+
+module.exports = router;

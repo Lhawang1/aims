@@ -1,0 +1,60 @@
+<%- include('../partials/top') %>
+<%
+  const L = lib.ORG_LABEL;
+  const err = (k) => errors[k] ? `<div class="err-text">${lib.rich.sanitize(errors[k])}</div>` : '';
+  const unitModal = (id, u, f, action) => { %>
+  <dialog class="modal" id="<%= id %>" aria-labelledby="<%= id %>-h" <%= open === id ? 'data-open' : '' %>>
+    <form method="post" action="<%= action %>">
+      <input type="hidden" name="_csrf" value="<%= csrf %>"><input type="hidden" name="type" value="<%= level %>"><input type="hidden" name="back" value="<%= back %>">
+      <div class="modal-h"><h2 id="<%= id %>-h"><%= L[level] %> Details <% if (u) { %><span class="badge b-info">Edit</span><% } %></h2><button class="modal-x" data-modal-close aria-label="Close">×</button></div>
+      <div class="modal-b">
+        <% if (parentType) { %>
+        <div><label class="req" for="<%= id %>-parent"><%= L[parentType] %></label>
+          <select id="<%= id %>-parent" name="parent_id" required class="<%= errors.parent_id ? 'invalid' : '' %>" data-search><option value="">Select</option>
+            <% for (const p of parents) { %><option value="<%= p.id %>" <%= String(f.parent_id ?? u?.parent_id) === String(p.id) ? 'selected' : '' %>><%= p.name %><%= pathOf(p) ? ` (${pathOf(p)})` : '' %></option><% } %>
+          </select><%- err('parent_id') %></div>
+        <% } %>
+        <div><label class="req" for="<%= id %>-name">Name</label><input id="<%= id %>-name" type="text" name="name" value="<%= f.name ?? u?.name ?? '' %>" required class="<%= errors.name ? 'invalid' : '' %>"><%- err('name') %></div>
+        <% if (level === 'plant' || level === 'dgpc') { %><div><label for="<%= id %>-code">Code</label><input id="<%= id %>-code" type="text" name="code" value="<%= f.code ?? u?.code ?? '' %>" placeholder="e.g. TALA"><div class="hint">Used in PAC numbers, e.g. TALA/25-26/001.</div></div><% } %>
+        <div><label for="<%= id %>-desc">Description</label><textarea id="<%= id %>-desc" name="description"><%= f.description ?? u?.description ?? '' %></textarea></div>
+        <div><label for="<%= id %>-head"><%= level === 'plant' ? 'Plant Head' : 'Head' %> <span class="opt">(optional)</span></label>
+          <select id="<%= id %>-head" name="head_user_id" data-search><option value="">Select</option><% for (const x of users) { %><option value="<%= x.id %>" <%= String(f.head_user_id ?? u?.head_user_id) === String(x.id) ? 'selected' : '' %>><%= x.name %> - <%= x.emp_id %></option><% } %></select>
+          <div class="hint">Heads receive audit notifications for their plant.</div></div>
+        <% if (u) { %><label class="check"><input type="checkbox" name="active" value="1" <%= u.active ? 'checked' : '' %>> Active</label><% } %>
+      </div>
+      <div class="modal-f"><button class="btn"><%= u ? 'Update' : 'Add' %></button><button class="btn ghost" data-modal-close>Close</button></div>
+    </form>
+  </dialog>
+<% } %>
+<div class="green-head"><h1><%= title %></h1></div>
+<div class="green-body">
+  <% if (back !== '/master/plants') { %><nav class="stepper" aria-label="Structure levels">
+    <% lib.ORG_LEVELS.forEach((lv, i) => { %>
+      <% if (i) { %><span class="step-arrow" aria-hidden="true">→</span><% } %>
+      <a class="step <%= lv === level ? 'cur' : '' %>" href="/master/structure?level=<%= lv %>" <%= lv === level ? 'aria-current=step' : '' %>><span class="n"><%= i + 1 %></span><%= L[lv] %></a>
+    <% }) %>
+  </nav><% } %>
+  <div class="filebar" style="justify-content:space-between"><span class="muted">Showing <%= L[level] %>s.<%= parentType ? ` Each ${L[level].toLowerCase()} belongs to a ${L[parentType].toLowerCase()}.` : '' %></span>
+    <% if (canEdit) { %><button class="btn" type="button" data-modal-open="unit-add"><%- icon('plus') %>Add New <%= L[level] %></button><% } %></div>
+</div>
+
+<div class="table-wrap"><table data-table data-noun="entries" data-filter-row="off">
+  <thead><tr><th data-default-sort="asc">ID</th><th>Name</th><% if (level === 'plant') { %><th>Code</th><% } %><th>Description</th><% if (parentType) { %><th data-filter="select"><%= L[parentType] %></th><% } %><th>Head</th><th data-sort="none" data-filter="none">Action</th></tr></thead>
+  <tbody>
+  <% if (!rows.length) { %><tr><td colspan="7" class="empty">No <%= L[level].toLowerCase() %>s yet.</td></tr><% } %>
+  <% for (const u of rows) { %>
+    <tr class="<%= u.active ? '' : 'muted' %>">
+      <td class="nowrap" data-value="<%= u.id %>"><b><%= PREFIX[level] %>-<%= lib.pad3(u.id) %></b></td>
+      <td><%= u.name %><%= u.active ? '' : ' (inactive)' %></td>
+      <% if (level === 'plant') { %><td><%= u.code || '' %></td><% } %>
+      <td class="muted"><%= u.description || '' %></td>
+      <% if (parentType) { %><td><%= lib.unitName(u.parent_id) %></td><% } %>
+      <td><%= lib.user(u.head_user_id)?.name || '' %></td>
+      <td><% if (canEdit) { %><a class="btn sm" href="<%= back === '/master/plants' ? '/master/plants?' : `/master/structure?level=${level}&` %>edit=<%= u.id %>">Edit</a><% } %></td>
+    </tr>
+  <% } %>
+  </tbody>
+</table></div>
+<% unitModal('unit-add', null, open === 'unit-add' ? form : {}, '/master/structure'); %>
+<% if (edit) unitModal('unit-edit', edit, open === 'unit-edit' ? form : {}, `/master/structure/${edit.id}`); %>
+<%- include('../partials/bottom') %>

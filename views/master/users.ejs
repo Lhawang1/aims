@@ -1,0 +1,33 @@
+<%- include('../partials/top') %>
+<div class="green-head"><h1>User Information Details</h1><% if (canEdit) { %><a class="btn light" href="/master/users/new"><%- icon('plus') %>Add user</a><% } %></div>
+<% if (canEdit) { %><div class="green-body">
+  <form method="post" action="/master/users/upload?_csrf=<%= csrf %>" enctype="multipart/form-data" class="filebar" data-progress>
+    <input type="file" name="file" accept=".xlsx" required aria-label="User information file">
+    <button class="btn">Upload User Details</button>
+    <a class="link-sm" href="/master/users/template"><%- icon('download') %> Download Template</a>
+    <div class="progress" hidden><div class="bar"></div><span class="pct"></span></div>
+  </form>
+  <p class="hint">.xlsx only, max 10 MB. Columns: Personnel No, First Name, Last Name, Email ID, Plant, Designation, Office, Status, Role. Personnel No is exactly 6 digits, stored as text so leading zeros are kept (e.g. 004521).</p>
+  <% if (result) { %>
+    <div class="result <%= result.errors.length ? (result.imported ? 'warn' : 'bad') : 'ok' %>" style="margin-top:12px">
+      <b><%= result.rejected ? 'File rejected.' : `${result.imported} user(s) created${result.errors.length ? `, ${result.errors.length} row(s) have errors and were skipped.` : '.'}` %></b>
+      <% for (const e of result.errors.slice(0, 15)) { %><br>Row <%= e.row %>: <%= e.errors.join('; ') %><% } %>
+      <% if (result.errors.length > 15) { %><br>…and <%= result.errors.length - 15 %> more.<% } %>
+      <% if (result.errors.length && !result.rejected) { %><br>Fix these rows and upload just those rows again. <a download="user-upload-errors.csv" href="data:text/csv;charset=utf-8,<%= encodeURIComponent(result.csv) %>">Download error report (CSV)</a><% } %>
+    </div>
+  <% } %>
+</div><% } %>
+
+<div class="table-wrap"><table data-table data-noun="entries">
+  <thead><tr><th data-default-sort="asc">Personnel No</th><th>First Name</th><th>Last Name</th><th data-placeholder="Search email">Email ID</th><th data-filter="select">Plant</th><th data-filter="select">Designation</th><th data-filter="select">Office</th><th data-filter="select">Role</th><th data-filter="select">Status</th><th data-filter="none" data-sort="none"></th></tr></thead>
+  <tbody>
+  <% if (!list.length) { %><tr><td colspan="10" class="empty">No users yet.</td></tr><% } %>
+  <% for (const u of list) { const st = u.active ? 'Active' : 'Inactive'; %>
+    <tr><td><b><%= u.emp_id %></b></td><td><%= u.first_name || u.name %></td><td><%= u.last_name || '—' %></td><td><%= u.email %></td>
+      <td><%= lib.unitCode(u.plant_id) %></td><td><%= u.designation || '' %></td><td><%= u.office || '' %></td><td><%= lib.ROLES[u.role] %></td>
+      <td data-value="<%= st %>"><span class="badge <%= u.active ? 'b-ok' : 'b-gray' %>"><%= st %></span></td>
+      <td><% if (canEdit) { %><a class="btn sm" href="/master/users/<%= u.id %>">Edit</a><% } %></td></tr>
+  <% } %>
+  </tbody>
+</table></div>
+<%- include('../partials/bottom') %>

@@ -1,0 +1,82 @@
+<%- include('../partials/top') %>
+<% const ferr = (k) => ferrors[k] ? `<div class="err-text">${lib.rich.sanitize(ferrors[k])}</div>` : ''; %>
+<div class="page-head">
+  <div><h1><%= archived ? 'External Audit Archive' : 'External Audit Dashboard' %></h1><p class="sub">Royal and statutory audit paras, and their follow-up status</p></div>
+  <div class="actions">
+    <% if (!archived) { %>
+      <button class="btn" type="button" data-modal-open="action">Action</button>
+      <a class="btn" href="/external/new">Generate External Audit</a>
+      <button class="btn" type="button" data-modal-open="followup">Followup Report</button>
+      <a class="back-link" href="/external?archived=1">Archive</a>
+    <% } else { %><a class="back-link" href="/external">‹ Back to dashboard</a><% } %>
+  </div>
+</div>
+<% if (report) { %><div class="banner"><span><b>Follow-up report generated</b>, saved to DMS and emailed: <%= report.title %>.</span><a class="end" href="/external/followup/<%= report.id %>/download">Download Excel</a></div><% } %>
+
+<form id="extAction" method="post" action="/external/action" data-action-form>
+  <input type="hidden" name="_csrf" value="<%= csrf %>"><input type="hidden" name="archived" value="<%= archived ? '1' : '' %>">
+</form>
+<div class="selbar" data-selbar="ext" data-one="entry" data-many="entries" hidden>
+  <span data-sel-count></span>
+  <% if (archived) { %><span class="acts"><button class="btn sm" form="extAction" name="action" value="restore">Restore</button></span>
+  <% } else { %><span class="note">Action applies to the selected entries. Archived entries are hidden.</span><% } %>
+</div>
+
+<div class="table-wrap"><table data-table data-noun="entries">
+  <thead><tr>
+    <th data-filter="none" data-sort="none"><input type="checkbox" data-check-all="ext" aria-label="Select all on this page"></th>
+    <th data-default-sort="asc">Observation No</th><th data-placeholder="Search observation">Observation(s)</th><th data-filter="select">Auditing Org.</th>
+    <th data-filter="select">Year</th><th data-filter="select">Plant</th><th data-filter="select">Status</th><th>Para</th>
+  </tr></thead>
+  <tbody>
+  <% if (!list.length) { %><tr><td colspan="8" class="empty"><%= archived ? 'The archive is empty.' : 'No external audit entries yet.' %></td></tr><% } %>
+  <% for (const e of list) { %>
+    <tr>
+      <td><input type="checkbox" name="ids" value="<%= e.id %>" form="extAction" data-row="ext" data-label="<%= e.ref_no %>" aria-label="Select <%= e.ref_no %>"></td>
+      <td class="nowrap"><b><%= e.ref_no %></b></td>
+      <td><a href="/external/<%= e.id %>"><%= e.observation %></a></td>
+      <td><%= e.auditing_org %></td><td><%= e.year %></td><td><%= lib.extPlantCode(e) %></td>
+      <td data-value="<%= e.status %>"><span class="badge <%= STATUS_PILL[e.status] %>"><%= e.status %></span></td>
+      <td><%= e.para %></td>
+    </tr>
+  <% } %>
+  </tbody>
+</table></div>
+
+<% if (!archived) { %>
+<dialog class="modal sm" id="action" aria-labelledby="act-h">
+  <div class="modal-h"><h2 id="act-h">Action</h2><button class="modal-x" data-modal-close aria-label="Close">×</button></div>
+  <div class="modal-b">
+    <div class="banner blue">Applies to the selected entries. Select rows in the table first.</div>
+    <div><label class="req" for="act-action">Choose Your Action</label>
+      <select id="act-action" name="action" form="extAction" required data-confirm-when="archive" data-confirm-dialog="archive-confirm"><option value="">Select</option><option value="edit">Edit data</option><option value="archive">Move to archive</option></select></div>
+    <div data-col-wrap hidden><label class="req" for="act-col">Choose Your Column</label>
+      <select id="act-col" name="column" form="extAction"><option value="">Select</option><% for (const [k, c] of Object.entries(columns)) { %><option value="<%= k %>"><%= c.label %></option><% } %></select>
+      <div class="hint">Plant, Auditing Organization, Year or Status</div></div>
+    <% for (const [k, c] of Object.entries(columns)) { %>
+      <div data-value-for="<%= k %>" hidden><label class="req" for="act-v-<%= k %>"><%= c.label %></label>
+        <select id="act-v-<%= k %>" name="value_<%= k %>" form="extAction" disabled><option value="">Select</option><% for (const v of c.values) { %><option value="<%= v.value %>"><%= v.label %></option><% } %></select></div>
+    <% } %>
+  </div>
+  <div class="modal-f"><button class="btn" form="extAction">Submit</button><button class="btn ghost" data-modal-close>Close</button></div>
+</dialog>
+<dialog class="modal sm confirm" id="archive-confirm"><div class="modal-b"><h2>Archive <span data-confirm-count>0</span> entries?</h2><p class="muted" data-confirm-list>The selected entries will be moved to the archive and hidden from the dashboard. You can restore them later.</p></div>
+  <div class="modal-f end"><button class="btn danger" data-confirm-ok>Archive</button><button class="btn ghost" data-modal-close>Cancel</button></div></dialog>
+
+<dialog class="modal sm" id="followup" aria-labelledby="fu-h" <%= open === 'followup' ? 'data-open' : '' %>>
+  <form method="post" action="/external/followup">
+    <input type="hidden" name="_csrf" value="<%= csrf %>">
+    <div class="modal-h"><h2 id="fu-h">Report Generation</h2><button class="modal-x" data-modal-close aria-label="Close">×</button></div>
+    <div class="modal-b">
+      <div class="banner blue">The follow-up report covers external audit paras and internal audit observations for the chosen period. It is saved to DMS and emailed.</div>
+      <div class="grid g2">
+        <div><label class="req" for="fu-fy">Choose Year</label><select id="fu-fy" name="fy" required><% for (const y of years) { %><option value="<%= y %>" <%= Number(fform.fy || fyNow) === y ? 'selected' : '' %>><%= lib.fyLabel(y) %></option><% } %></select><%- ferr('fy') %></div>
+        <div><label class="req" for="fu-q">Choose Quarter</label><select id="fu-q" name="quarter" required><% for (const q of lib.QUARTERS) { %><option value="<%= q %>" <%= (fform.quarter || quarterNow) === q ? 'selected' : '' %>><%= q %> (<%= lib.QUARTER_MONTHS[q] %>)</option><% } %></select>
+          <div class="hint">Quarters follow the financial year: Q1 = Jul – Sep, Q3 = Jan – Mar.</div><%- ferr('quarter') %></div>
+      </div>
+    </div>
+    <div class="modal-f"><button class="btn">Generate Report</button><button class="btn ghost" data-modal-close>Close</button></div>
+  </form>
+</dialog>
+<% } %>
+<%- include('../partials/bottom') %>

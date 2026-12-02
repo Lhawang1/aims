@@ -1,0 +1,29 @@
+<%- include('../partials/top') %>
+<% const pill = (s) => `<span class="badge ${s === 'Submitted' ? 'b-ok' : 'b-warn'}">${s}</span>`; %>
+<div class="page-head"><div><h1><%= heading %></h1><p class="sub">Draft PACs where you are the <%= roleText %></p></div></div>
+<div class="banner"><%- icon('user-check') %><span>Only PACs in Draft stage that name you as <%= roleText %> are shown here.</span></div>
+<div class="table-wrap"><table data-table data-noun="entries">
+  <thead><tr>
+    <th data-default-sort="asc">ID</th><th>Draft ID</th><th data-placeholder="Search heading">Heading</th>
+    <th data-filter="select" data-all="1">Own Status</th>
+    <% if (stage !== 'supervisory') { %><th data-filter="select" data-all="1">Supervisory Status</th><% } %>
+    <% if (stage !== 'plant_head') { %><th data-filter="select" data-all="1">Plant Head Status</th><% } %>
+    <% if (stage === 'supervisory' || stage === 'plant_head') { %><th data-filter="select" data-all="1">Direct Status</th><% } %>
+    <th data-filter="none">Supporting Documents</th>
+  </tr></thead>
+  <tbody>
+  <% if (!list.length) { %><tr><td colspan="8" class="empty">Nothing is waiting for you as <%= roleText %>.</td></tr><% } %>
+  <% for (const o of list) { %>
+    <tr>
+      <td class="nowrap"><b><a href="/responses/<%= stage %>/<%= o.id %>"><%= o.pac.pac_no %></a></b></td>
+      <td class="nowrap"><%= o.ref_no %></td><td><%= o.title %></td>
+      <td data-value="<%= o.own %>"><%- pill(o.own) %></td>
+      <% if (stage !== 'supervisory') { %><td data-value="<%= o.sup %>"><%- pill(o.sup) %></td><% } %>
+      <% if (stage !== 'plant_head') { %><td data-value="<%= o.ph %>"><%- pill(o.ph) %></td><% } %>
+      <% if (stage === 'supervisory' || stage === 'plant_head') { %><td data-value="Submitted"><%- pill('Submitted') %></td><% } %>
+      <td><%= o.docs ? `${o.docs} file${o.docs === 1 ? '' : 's'}` : '—' %></td>
+    </tr>
+  <% } %>
+  </tbody>
+</table></div>
+<%- include('../partials/bottom') %>

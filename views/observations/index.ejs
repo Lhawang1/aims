@@ -1,0 +1,54 @@
+<%- include('../partials/top') %>
+<% const err = (k) => errors[k] ? `<div class="err-text">${lib.rich.sanitize(errors[k])}</div>` : ''; const short = (h) => { const t = lib.rich.toText(h); return t.length > 34 ? t.slice(0, 34) + '…' : t; }; %>
+<div class="page-head">
+  <div><h1>Observation(s) Dashboard</h1><p class="sub">Observations created from PAC Analysis with Send Draft</p></div>
+  <% if (canEdit) { %><div class="actions">
+    <button class="btn" type="button" data-modal-open="final-report"><%- icon('file-text') %>Generate Final Report</button>
+    <button class="btn" type="button" data-modal-open="draft-report"><%- icon('file-text') %>Generate Draft Report</button>
+  </div><% } else { %><span class="badge b-gray">View only</span><% } %>
+</div>
+<% if (created) { %><div class="banner"><span><b><%= created.kind %> report generated</b> and emailed: <%= created.title %>.</span><a class="end" href="/observations/reports/<%= created.id %>/download">Download PDF</a></div><% } %>
+
+<div class="table-wrap"><table data-table data-noun="entries">
+  <thead><tr><th data-default-sort="asc">ID</th><th>Source PAC</th><th data-filter="select">Plant</th><th data-placeholder="Search heading">Heading</th><th data-placeholder="Search scope">Scope</th><th data-placeholder="Search introduction">Introduction</th><th data-filter="select" data-all="1">Status</th></tr></thead>
+  <tbody>
+  <% if (!list.length) { %><tr><td colspan="7" class="empty">No observations yet. They appear here when a PAC Analysis is sent as a draft.</td></tr><% } %>
+  <% for (const o of list) { %>
+    <tr>
+      <td class="nowrap"><b><a href="/observations/<%= o.id %>"><%= o.ref_no %></a></b></td>
+      <td class="nowrap"><a href="/pacs/<%= o.pac_id %>"><%= o.pac.pac_no %></a></td>
+      <td><%= lib.unitName(o.plant_id) %></td><td><%= o.title %></td>
+      <td class="muted"><%= short(o.scope) %></td><td class="muted"><%= short(o.introduction) %></td>
+      <td><span class="badge <%= o.status === 'Open' ? 'b-warn' : 'b-ok' %>"><%= o.status %></span></td>
+    </tr>
+  <% } %>
+  </tbody>
+</table></div>
+
+<% if (generated.length) { %>
+<section class="card">
+  <div class="card-head"><div><h2>Generated reports</h2><p class="card-sub">Saved to the DMS folder · everyone can view and download</p></div></div>
+  <ul class="tasks"><% for (const r of generated) { %><li><a href="/observations/reports/<%= r.id %>/download"><span class="badge <%= r.kind === 'Final' ? 'b-ok' : 'b-info' %>"><%= r.kind %></span><span><%= r.title %> · <span class="muted"><%= lib.fmtDateTime(r.created_at) %></span></span><%- icon('download', 'go') %></a></li><% } %></ul>
+</section>
+<% } %>
+
+<% if (canEdit) for (const kind of ['Draft', 'Final']) { const id = kind === 'Final' ? 'final-report' : 'draft-report'; const mine = open === id; const f = mine ? form : {}; %>
+<dialog class="modal sm" id="<%= id %>" aria-labelledby="<%= id %>-h" <%= mine ? 'data-open' : '' %>>
+  <form method="post" action="/observations/reports">
+    <input type="hidden" name="_csrf" value="<%= csrf %>"><input type="hidden" name="kind" value="<%= kind %>">
+    <div class="modal-h"><h2 id="<%= id %>-h"><%= kind %> Report Generation</h2><button class="modal-x" data-modal-close aria-label="Close">×</button></div>
+    <div class="modal-b">
+      <% if (kind === 'Final') { %><div class="banner blue">The final report uses draft observations that have at least one response received by the Latest Date.</div><% } %>
+      <div><label class="req">Choose Plant</label><%- include('../partials/plant-select', { name: 'plant_id', value: f.plant_id, required: true, placeholder: 'Select', attrs: errors.plant_id && mine ? 'class="invalid"' : '' }) %><%- mine ? err('plant_id') : '' %></div>
+      <div class="grid g2">
+        <div><label class="req" for="<%= id %>-from">Select From Date</label><input id="<%= id %>-from" type="date" name="from" value="<%= f.from || '' %>" required><%- mine ? err('from') : '' %></div>
+        <div><label class="req" for="<%= id %>-to">Select To Date</label><input id="<%= id %>-to" type="date" name="to" value="<%= f.to || '' %>" required class="<%= mine && errors.to ? 'invalid' : '' %>"><%- mine ? err('to') : '' %></div>
+      </div>
+      <div><label for="<%= id %>-latest">Select Latest Date</label><input id="<%= id %>-latest" type="date" name="latest" value="<%= f.latest || '' %>"><div class="hint">Latest Date: responses received up to this date are included in the report.</div><%- mine ? err('latest') : '' %></div>
+      <% if (mine && warning) { %><div class="result warn"><%= warning %></div><% } %>
+    </div>
+    <div class="modal-f"><button class="btn">Generate Report</button><button class="btn ghost" data-modal-close>Close</button></div>
+  </form>
+</dialog>
+<% } %>
+<%- include('../partials/bottom') %>

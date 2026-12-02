@@ -1,0 +1,86 @@
+'use strict';
+/**
+ * Folder-based data store (no database).
+ *
+ * Every collection is one JSON file in data/store/<collection>.json, loaded into
+ * memory at start-up and written back atomically (temp file + rename) on every change.
+ *
+ * ALL data access in the app goes through this module's interface:
+ *     db.<collection>.all() / find(pred) / findOne(pred) / get(id)
+ *     db.<collection>.insert(row) / update(id, patch) / remove(id)
+ * When moving to MySQL, re-implement this file with the same interface (one table per
+ * collection, same field names) and the rest of the app does not change.
+ */
+const fs = require('fs');
+const path = require('path');
+const config = require('./config');
+
+const COLLECTIONS = [
+  'users', 'org_units', 'processes', 'audit_plans', 'notifications', 'email_log',
+  'pacs', 'pac_analysis', 'observations', 'responses', 'reports', 'external_audits',
+  'attachments', 'clearances', 'audit_trail',
+];
+
+const storeDir = config.storeDir;
+fs.mkdirSync(storeDir, { recursive: true });
+
+const copy = (r) => (r ? { ...r } : r);
+
+class Collection {
+  constructor(name) {
+    this.name = name;
+    this.file = path.join(storeDir, `${name}.json`);
+    this.rows = [];
+    this.nextId = 1;
+    if (fs.existsSync(this.file)) {
+      const data = JSON.parse(fs.readFileSync(this.file, 'utf8'));
+      this.rows = data.rows || [];
+      this.nextId = data.nextId || this.rows.reduce((m, r) => Math.max(m, r.id), 0) + 1;
+    }
+  }
+
+  save() {
+    const tmp = `${this.file}.${process.pid}.tmp`;
+    fs.writeFileSync(tmp, JSON.stringify({ nextId: this.nextId, rows: this.rows }, null, 1));
+    fs.renameSync(tmp, this.file);
+  }
+
+  all() { return this.rows.map(copy); }
+  find(pred) { return this.rows.filter(pred).map(copy); }
+  findOne(pred) { return copy(this.rows.find(pred)); }
+  get(id) {
+    const n = Number(id);
+    return copy(this.rows.find((r) => r.id === n));
+  }
+  count(pred) { return pred ? this.rows.filter(pred).length : this.rows.length; }
+
+  insert(row) {
+    const rec = { id: this.nextId++, ...row };
+    for (const k of Object.keys(rec)) if (rec[k] === undefined) rec[k] = null;
+    this.rows.push(rec);
+    this.save();
+    return copy(rec);
+  }
+
+  update(id, patch) {
+    const rec = this.rows.find((r) => r.id === Number(id));
+    if (!rec) return null;
+    for (const [k, v] of Object.entries(patch)) if (k !== 'id') rec[k] = v === undefined ? null : v;
+    this.save();
+    return copy(rec);
+  }
+
+  remove(id) {
+    const i = this.rows.findIndex((r) => r.id === Number(id));
+    if (i >= 0) { this.rows.splice(i, 1); this.save(); }
+  }
+
+  clear() { this.rows = []; this.nextId = 1; this.save(); }
+}
+
+const db = {};
+for (const name of COLLECTIONS) db[name] = new Collection(name);
+
+const now = () => new Date().toISOString();
+
+module.exports = { db, now, COLLECTIONS };

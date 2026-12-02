@@ -1,0 +1,4 @@
+<select name="<%= typeof name !== 'undefined' ? name : 'plant' %>" <%= typeof required !== 'undefined' && required ? 'required' : '' %> <%- typeof attrs !== 'undefined' ? attrs : '' %>>
+  <option value=""><%= typeof placeholder !== 'undefined' ? placeholder : 'All plants' %></option>
+  <% for (const p of lib.plants()) { %><option value="<%= p.id %>" <%= String(value ?? '') === String(p.id) ? 'selected' : '' %>><%= p.name %></option><% } %>
+</select>

@@ -1,0 +1,38 @@
+<%- include('../partials/top') %>
+<div class="page-head">
+  <div><h1><%= n.id ? 'Notification ' + n.ref_no : 'Generate Audit Notification' %></h1><p class="muted">Fill in the engagement letter and send it to the Plant/Location/Division/Unit Head.</p></div>
+  <div class="actions"><% if (n.letter_path) { %><a class="btn ghost" href="/notifications/<%= n.id %>/letter">Download sent letter (PDF)</a><% } %></div>
+</div>
+<%- include('../partials/errors') %>
+<% if (n.status === 'Sent') { %><div class="flash info">This notification was sent on <%= lib.fmtDateTime(n.sent_at) %>. Sending again issues a new email with a regenerated letter.</div><% } %>
+<form method="post" action="/notifications<%= n.id ? '/' + n.id : '' %>?_csrf=<%= csrf %>" enctype="multipart/form-data" class="card" data-progress>
+  <div class="grid g2">
+    <div><label class="req" for="n-plant">Plant / Location / Division</label>
+      <%- include('../partials/plant-select', { name: 'plant_id', value: n.plant_id, required: true, placeholder: 'Select…', attrs: `id="n-plant" data-heads='${JSON.stringify(plantHeads).replace(/&/g, '&amp;').replace(/'/g, '&#39;').replace(/</g, '&lt;')}'` }) %></div>
+    <div><label for="audit_plan_id">Audit plan line</label>
+      <select id="audit_plan_id" name="audit_plan_id"><option value="">Not linked</option>
+        <% for (const p of plans) { %><option value="<%= p.id %>" <%= n.audit_plan_id == p.id ? 'selected' : '' %>><%= p.plan_year %> · <%= p.process_no %> · <%= lib.unitName(p.plant_id) %> · <%= p.audit_area %></option><% } %>
+      </select></div>
+    <div><label for="n-addressee">Addressee</label><input id="n-addressee" type="text" name="addressee" value="<%= n.addressee || '' %>" placeholder="Name, designation"></div>
+    <div><label class="req" for="n-recipients">To (emails)</label><input id="n-recipients" type="text" name="recipients" value="<%= n.recipients || '' %>" placeholder="name@dgpc.bt, …" required><div class="hint">Separate multiple addresses with commas.</div></div>
+    <div><label for="cc">CC</label><input id="cc" type="text" name="cc" value="<%= n.cc || '' %>"></div>
+    <div><label class="req" for="subject">Subject</label><input id="subject" type="text" name="subject" value="<%= n.subject || '' %>" required></div>
+    <div><label class="req" for="audit_from">Audit from</label><input id="audit_from" type="date" name="audit_from" value="<%= lib.toInputDate(n.audit_from) %>" required></div>
+    <div><label class="req" for="audit_to">Audit to</label><input id="audit_to" type="date" name="audit_to" value="<%= lib.toInputDate(n.audit_to) %>" required></div>
+    <div class="span-all"><label for="audit_scope">Audit scope</label><input id="audit_scope" type="text" name="audit_scope" value="<%= n.audit_scope || '' %>"></div>
+    <div class="span-all"><label for="team_members">Audit team</label><input id="team_members" type="text" name="team_members" value="<%= n.team_members || '' %>" placeholder="Names of auditors"></div>
+    <div class="span-all"><label class="req" for="body">Letter body</label><textarea id="body" name="body" rows="7" required><%= n.body || '' %></textarea></div>
+    <div class="span-all">
+      <label for="signature">Signature image</label>
+      <% if (n.signature_path) { %><p><img src="/notifications/<%= n.id %>/signature" alt="Current signature" style="max-height:60px;background:#fff;padding:4px;border:1px solid var(--line);border-radius:4px"></p><% } %>
+      <input id="signature" type="file" name="signature" accept=".png,.jpg,.jpeg">
+      <div class="hint">PNG or JPG, up to 2 MB. Shown on the engagement letter.</div>
+    </div>
+  </div>
+  <div class="form-actions">
+    <button class="btn secondary" name="action" value="save">Update Notification</button>
+    <button class="btn" name="action" value="send">Send notification email</button>
+    <a class="btn ghost" href="/notifications">Cancel</a>
+  </div>
+</form>
+<%- include('../partials/bottom') %>

@@ -1,0 +1,113 @@
+<%- include('../partials/top') %>
+<%
+  const dis = detailsEditable ? '' : 'disabled';
+  const lock = detailsEditable ? '' : 'data-locked="1"';
+  const ro = detailsEditable ? '' : 'readonly';
+  const hd = headEditable ? '' : 'disabled';
+  const statusPill = { Draft: 'b-gray', Issued: 'b-teal', Analysis: 'b-warn', Observation: 'b-info', Closed: 'b-ok' };
+  const radios = (name, opts, val) => opts.map((o) => `<label><input type="radio" name="${name}" value="${o}" ${val === o ? 'checked' : ''} ${hd} ${headEditable ? 'required' : ''}><span>${o}</span></label>`).join('');
+%>
+<div class="page-head">
+  <div>
+    <h1><%= !p.id ? 'Create PAC' : headEditable ? 'Review PAC' : (p.pac_no || 'PAC') %> <span class="badge <%= statusPill[p.status] %>"><%= headEditable ? 'Auditor Head Review' : (p.status === 'Closed' ? `Closed · ${p.disposition}` : p.status) %></span></h1>
+    <% if (p.id) { %><p class="sub"><%= p.pac_no %> · <%= lib.unitName(p.plant_id) %></p><% } %>
+  </div>
+  <div class="actions">
+    <% if (['Analysis', 'Observation'].includes(p.status)) { %><a class="btn secondary" href="/analysis/<%= p.id %>">PAC Analysis</a><% } %>
+    <% if (observation) { %><a class="btn secondary" href="/observations/<%= observation.id %>"><%= observation.ref_no %></a><% } %>
+    <a class="back-link" href="/pacs">‹ Back to PAC Dashboard</a>
+  </div>
+</div>
+<div class="banner"><%- icon('user-check') %><span>This PAC is created by <b><%= creator?.name %> [EMP-<%= creator?.emp_id %>]</b></span></div>
+<%- include('../partials/errors') %>
+
+<form id="pacForm" method="post" action="/pacs<%= p.id ? '/' + p.id : '' %>?_csrf=<%= csrf %>" enctype="multipart/form-data" data-progress>
+  <section class="sect">
+    <h2>Audit details</h2><p class="sub">Linked to the audit notification. Dates and PAC number are filled in automatically.</p>
+    <div class="grid g4">
+      <div class="span2"><label class="req" for="pac-notification">Audit notification</label>
+        <select id="pac-notification" name="notification_id" <%= dis %>><option value="">Select</option>
+          <% for (const n of notifications) { %><option value="<%= n.id %>" data-plant="<%= n.plant_id %>" data-from="<%= lib.isoDate(n.start_date) %>" data-to="<%= lib.isoDate(n.end_date) %>" <%= p.notification_id === n.id ? 'selected' : '' %>>#<%= n.id %> · <%= lib.unitName(n.plant_id) %> · <%= lib.fyLabel(n.fy) %></option><% } %>
+        </select></div>
+      <div><label for="pac-from">From Date</label><input id="pac-from" type="text" value="<%= lib.isoDate(notification?.start_date) %>" placeholder="Auto" readonly></div>
+      <div><label for="pac-to">To Date</label><input id="pac-to" type="text" value="<%= lib.isoDate(notification?.end_date) %>" placeholder="Auto" readonly></div>
+      <div><label class="req" for="pac-plant">Plant</label><%- include('../partials/plant-select', { name: 'plant_id', value: p.plant_id, required: true, placeholder: 'Select', attrs: `id="pac-plant" ${dis}` }) %></div>
+      <div><label class="req" for="pac-division">Division</label>
+        <select id="pac-division" name="division_id" data-parent="#pac-plant" <%- lock %> <%= dis %>><option value="">Select</option>
+          <% for (const d of divisions) { %><option value="<%= d.id %>" data-parents="<%= d.plant?.id %>" <%= p.division_id === d.id ? 'selected' : '' %>><%= d.name %> (<%= lib.unitName(d.parent_id) %>)</option><% } %>
+        </select><div class="hint">Options depend on Plant</div></div>
+      <div><label class="req" for="pac-unit">Unit</label>
+        <select id="pac-unit" name="unit_id" data-parent="#pac-division" <%- lock %> <%= dis %>><option value="">Select</option>
+          <% for (const x of unitsList) { %><option value="<%= x.id %>" data-parents="<%= x.parent_id %>" <%= p.unit_id === x.id ? 'selected' : '' %>><%= x.name %></option><% } %>
+        </select><div class="hint">Options depend on Division</div></div>
+      <div><label for="pac-no">PAC ID</label><input id="pac-no" type="text" value="<%= p.pac_no || '' %>" placeholder="Generated on save" readonly></div>
+    </div>
+  </section>
+
+  <section class="sect">
+    <h2>Observation</h2>
+    <div class="grid g2">
+      <div><label class="req" for="title">Observation Head</label><input id="title" type="text" name="title" value="<%= p.title || '' %>" maxlength="200" data-count required <%= ro %>></div>
+      <div><label class="req" for="pac-recipient">PAC Recipient</label>
+        <select id="pac-recipient" name="recipient_user_id" data-parent="#pac-plant" data-search <%- lock %> <%= dis %>><option value="">Select</option>
+          <% for (const x of users) { %><option value="<%= x.id %>" data-parents="<%= x.plant_id %>" <%= p.recipient_user_id === x.id ? 'selected' : '' %>><%= x.name %> · <%= x.designation || '' %></option><% } %>
+        </select><div class="hint">Searchable list of users in the selected plant</div></div>
+      <div><label for="risk_rating">Risk Rating</label>
+        <select id="risk_rating" name="risk_rating" <%= dis %>><option value="">Select</option><% for (const r of ['High', 'Medium', 'Low']) { %><option <%= p.risk_rating === r ? 'selected' : '' %>><%= r %></option><% } %></select></div>
+    </div>
+  </section>
+
+  <section class="sect">
+    <h2>Attachments</h2><p class="sub">pdf, docx, xlsx, jpg, png · max <%= 10 %> MB each</p>
+    <% if (attachments.length) { %><ul class="files grid2"><% for (const a of attachments) { %><li><a class="file-link" href="/attachments/<%= a.id %>"><%- icon('paperclip') %><%= a.original_name %></a> <span class="muted sm"><%= lib.fmtSize(a.size) %></span></li><% } %></ul><% } %>
+    <% if (detailsEditable) { %><input type="file" name="files" multiple data-dropzone data-accept=".pdf,.doc,.docx,.xls,.xlsx,.jpg,.jpeg,.png,.csv,.txt,.zip,.msg,.eml" data-max-mb="10"><% } else if (!attachments.length) { %><p class="muted sm">No attachments.</p><% } %>
+  </section>
+
+  <section class="sect">
+    <h2>Finding details</h2><p class="sub">Condition is required. Text formatting is kept; unsafe content is removed on save.</p>
+    <div class="grid g2">
+      <div class="span-all"><label class="req" for="condition_text">Condition <span class="what">What actually exists</span></label><textarea id="condition_text" name="condition_text" data-rich <%= ro %>><%- lib.rich.sanitize(p.condition_text) %></textarea></div>
+      <div><label for="criteria_text">Criteria <span class="what">What should exist</span></label><textarea id="criteria_text" name="criteria_text" data-rich <%= ro %>><%- lib.rich.sanitize(p.criteria_text) %></textarea></div>
+      <div><label for="cause_text">Cause <span class="what">Why the gap happened</span></label><textarea id="cause_text" name="cause_text" data-rich <%= ro %>><%- lib.rich.sanitize(p.cause_text) %></textarea></div>
+      <div><label for="effect_text">Effect <span class="what">Risk or impact</span></label><textarea id="effect_text" name="effect_text" data-rich <%= ro %>><%- lib.rich.sanitize(p.effect_text) %></textarea></div>
+      <div><label for="recommendation">Recommendation</label><textarea id="recommendation" name="recommendation" data-rich placeholder="Write the recommended action…" <%= ro %>><%- lib.rich.sanitize(p.recommendation) %></textarea></div>
+    </div>
+  </section>
+</form>
+
+<% if (headEditable) { %><form method="post" action="/pacs/<%= p.id %>/review" class="sect head-only" id="headForm"><input type="hidden" name="_csrf" value="<%= csrf %>"><% } else { %><section class="sect head-only"><% } %>
+  <h2>For Auditor Head use only</h2>
+  <p class="sub"><% if (!headEditable) { %><%- icon('key-round') %> Read only. Only the Internal Auditor Head can fill this section<%= isHead && p.status === 'Draft' ? ' once the PAC is issued' : '' %>.<% } else { %>Set the disposition after discussing the PAC with the client.<% } %></p>
+  <% if (headErrors.length) { %><div class="flash error" role="alert"><ul><% for (const e of headErrors) { %><li><%= e %></li><% } %></ul></div><% } %>
+  <div class="grid g3">
+    <div><label class="<%= headEditable ? 'req' : '' %>" for="discussed_with">Discussed with Clients</label><input id="discussed_with" type="text" name="discussed_with" value="<%= p.discussed_with || '' %>" placeholder="Discussed with Clients" <%= hd %>></div>
+    <div><label class="<%= headEditable ? 'req' : '' %>" for="discussed_date">Date</label><input id="discussed_date" type="date" name="discussed_date" value="<%= lib.isoDate(p.discussed_date) %>" <%= hd %>></div>
+    <div></div>
+    <div><span class="label <%= headEditable ? 'req' : '' %>">Client Response</span><div class="radios"><%- radios('client_response', lib.CLIENT_RESPONSES, p.client_response) %></div></div>
+    <div><span class="label <%= headEditable ? 'req' : '' %>">Disposition</span><div class="radios"><%- radios('disposition', lib.DISPOSITIONS, p.disposition) %></div><div class="hint">Report sends this PAC to PAC Analysis.</div></div>
+    <div><span class="label <%= headEditable ? 'req' : '' %>">Type of Finding</span><div class="radios"><%- radios('finding_type', lib.FINDING_TYPES, p.finding_type) %></div></div>
+    <div><label for="final_report_finding">Final Report Finding</label><input id="final_report_finding" type="text" name="final_report_finding" value="<%= p.final_report_finding || '' %>" placeholder="Final Report Finding" <%= hd %>></div>
+    <div><label for="disposition_comment">Disposition Comment</label><input id="disposition_comment" type="text" name="disposition_comment" value="<%= p.disposition_comment || '' %>" placeholder="Disposition Comment" <%= hd %>></div>
+    <div class="field"><label for="other_category_comment">Other Report Category Comment</label><input id="other_category_comment" type="text" name="other_category_comment" value="<%= p.other_category_comment || '' %>" placeholder="Describe the report category" data-required-when="finding_type=Other Report Category" <%= hd %>><div class="hint">Needed when Other Report Category is selected.</div></div>
+  </div>
+  <% if (headEditable) { %>
+  <div class="form-actions">
+    <button class="btn secondary" name="action" value="save">Save As Draft</button>
+    <button class="btn" name="action" value="submit">Submit Disposition</button>
+    <% if (p.disposition_at) { %><span class="muted sm">Disposition last set by <%= lib.user(p.disposition_by)?.name %> · <%= lib.fmtDateTime(p.disposition_at) %></span><% } %>
+  </div>
+  <% } else if (p.disposition_at) { %><p class="muted sm" style="margin-top:12px">Disposition set by <%= lib.user(p.disposition_by)?.name %> · <%= lib.fmtDateTime(p.disposition_at) %></p><% } %>
+<% if (headEditable) { %></form><% } else { %></section><% } %>
+
+<div class="form-foot">
+  <% if (detailsEditable) { %>
+    <span class="note">Save as Draft needs Observation Head and Plant. Issue checks every required field.</span>
+    <a class="btn ghost" href="/pacs">Cancel</a>
+    <button class="btn secondary" form="pacForm" name="action" value="draft">Save as Draft</button>
+    <button class="btn" form="pacForm" name="action" value="issue">Submit / Issue PAC</button>
+  <% } else { %>
+    <span class="note">PAC details are filled by the Auditor.<%= headEditable ? ' Save your review with the buttons in the Auditor Head section.' : '' %></span>
+    <a class="btn ghost" href="/pacs">Back</a>
+  <% } %>
+</div>
+<%- include('../partials/bottom') %>

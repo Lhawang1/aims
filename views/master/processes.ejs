@@ -1,0 +1,33 @@
+<%- include('../partials/top') %>
+<% const err = (k) => errors[k] ? `<div class="err-text">${lib.rich.sanitize(errors[k])}</div>` : ''; %>
+<div class="green-head"><% if (canEdit) { %><a class="btn light" href="/master/processes?new=1" data-modal-open="proc-new"><%- icon('plus') %>Generate Process No Mapping</a><% } %><h1>Process No Mapping Data</h1></div>
+<div style="height:16px"></div>
+<div class="table-wrap"><table data-table data-noun="entries">
+  <thead><tr><th data-default-sort="asc" data-placeholder="ID">ID</th><th>Process No</th><th data-placeholder="Search L1">L1 Process</th><th data-placeholder="Search L2">L2 Process</th><th data-placeholder="Search unit">Business Unit</th><th data-filter="none" data-sort="none">Action</th></tr></thead>
+  <tbody>
+  <% if (!list.length) { %><tr><td colspan="6" class="empty">No process mappings yet.</td></tr><% } %>
+  <% for (const p of list) { %>
+    <tr><td><%= p.id %></td><td><b><%= p.process_no %></b></td><td><%= p.l1_process %></td><td><%= p.l2_process %></td><td><%= p.business_unit %></td>
+      <td><% if (canEdit) { %><a class="btn sm" href="/master/processes?edit=<%= p.id %>">Edit Data</a><% } %></td></tr>
+  <% } %>
+  </tbody>
+</table></div>
+
+<% for (const id of ['proc-new', 'proc']) { if (id === 'proc' && !(edit || open === 'proc')) continue; const isEdit = id === 'proc' && edit; const f = id === 'proc' ? form : {}; const show = id === 'proc' && open === 'proc'; %>
+<dialog class="modal" id="<%= id %>" aria-labelledby="<%= id %>-h" <%= show ? 'data-open' : '' %>>
+  <form method="post" action="/master/processes<%= isEdit ? '/' + edit.id : '' %>">
+    <input type="hidden" name="_csrf" value="<%= csrf %>">
+    <div class="modal-h"><h2 id="<%= id %>-h">Process No Mapping Data <span class="badge b-info"><%= isEdit ? 'Edit' : 'New' %></span></h2><button class="modal-x" data-modal-close aria-label="Close">×</button></div>
+    <div class="modal-b">
+      <div><label class="req" for="<%= id %>-no">Process No</label><input id="<%= id %>-no" type="text" name="process_no" value="<%= f.process_no || '' %>" required class="<%= show && errors.process_no ? 'invalid' : '' %>"><div class="hint">Must be unique.</div><%- show ? err('process_no') : '' %></div>
+      <div><label class="req" for="<%= id %>-l1">L1 Process</label><input id="<%= id %>-l1" type="text" name="l1_process" value="<%= f.l1_process || '' %>" required><%- show ? err('l1_process') : '' %></div>
+      <div><label class="req" for="<%= id %>-l2">L2 Process</label><textarea id="<%= id %>-l2" name="l2_process" required><%= f.l2_process || '' %></textarea><%- show ? err('l2_process') : '' %></div>
+      <div><label class="req" for="<%= id %>-bu">Business Unit</label><select id="<%= id %>-bu" name="business_unit" required data-search><option value="">Select</option>
+        <% const bus = f.business_unit && !businessUnits.includes(f.business_unit) ? [f.business_unit, ...businessUnits] : businessUnits; for (const b of bus) { %><option <%= f.business_unit === b ? 'selected' : '' %>><%= b %></option><% } %></select>
+        <div class="hint">From DGPC Structure</div><%- show ? err('business_unit') : '' %></div>
+    </div>
+    <div class="modal-f"><button class="btn"><%= isEdit ? 'Update' : 'Add' %></button><button class="btn ghost" data-modal-close>Close</button></div>
+  </form>
+</dialog>
+<% } %>
+<%- include('../partials/bottom') %>

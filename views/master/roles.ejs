@@ -1,0 +1,43 @@
+<%- include('../partials/top') %>
+<div class="green-head"><h1>Assign Roles</h1><button class="btn light" form="rolesForm" name="action" value="save"><%- icon('badge-check') %>Save changes</button></div>
+<div class="green-body">
+  <p class="muted" style="margin:0">Change an employee's role in the Role column and click <b>Save changes</b>, or tick several employees and assign one role to all of them. Direct and Supervisory Accountability are assigned per observation in PAC Analysis, not here.</p>
+  <% if (errors.length) { %><div class="result bad" style="margin-top:12px"><% for (const e of errors) { %><%= e %><br><% } %></div><% } %>
+</div>
+
+<form id="rolesForm" method="post" action="/master/roles"><input type="hidden" name="_csrf" value="<%= csrf %>"></form>
+<div class="selbar" data-selbar="emp" data-one="employee" data-many="employees" hidden>
+  <span data-sel-count></span>
+  <span class="acts">
+    <label for="bulk_role" class="visually-hidden">Role to assign</label>
+    <select id="bulk_role" name="bulk_role" form="rolesForm"><option value="">Choose role</option><% for (const [k, v] of Object.entries(lib.ROLES)) { %><option value="<%= k %>"><%= v %></option><% } %></select>
+    <button class="btn sm" form="rolesForm" name="action" value="bulk">Assign to selected</button>
+  </span>
+</div>
+
+<div class="table-wrap"><table data-table data-noun="employees">
+  <thead><tr>
+    <th data-filter="none" data-sort="none"><input type="checkbox" data-check-all="emp" aria-label="Select all on this page"></th>
+    <th data-default-sort="asc">Personnel No</th><th>Name</th><th data-filter="select">Designation</th><th data-filter="select">Plant</th><th data-filter="select">Current role</th><th data-filter="none" data-sort="none">Assign role</th><th data-filter="select">Status</th>
+  </tr></thead>
+  <tbody>
+  <% if (!list.length) { %><tr><td colspan="8" class="empty">No employees yet. Add them under User Creation.</td></tr><% } %>
+  <% for (const u of list) { const me = u.id === user.id; const st = u.active ? 'Active' : 'Inactive'; %>
+    <tr>
+      <td><input type="checkbox" name="ids" value="<%= u.id %>" form="rolesForm" data-row="emp" data-label="<%= u.emp_id %>" aria-label="Select <%= u.name %>" <%= me ? 'disabled' : '' %>></td>
+      <td><b><%= u.emp_id %></b></td>
+      <td><a href="/master/users/<%= u.id %>"><%= u.name %></a></td>
+      <td><%= u.designation || '' %></td>
+      <td><%= lib.unitCode(u.plant_id) %></td>
+      <td data-value="<%= lib.ROLES[u.role] %>"><%= lib.ROLES[u.role] %></td>
+      <td>
+        <% if (me) { %><span class="muted">You cannot change your own role</span><% } else { %>
+        <select name="role_<%= u.id %>" form="rolesForm" aria-label="Role for <%= u.name %>"><% for (const [k, v] of Object.entries(lib.ROLES)) { %><option value="<%= k %>" <%= u.role === k ? 'selected' : '' %>><%= v %></option><% } %></select>
+        <% } %>
+      </td>
+      <td data-value="<%= st %>"><span class="badge <%= u.active ? 'b-ok' : 'b-gray' %>"><%= st %></span></td>
+    </tr>
+  <% } %>
+  </tbody>
+</table></div>
+<%- include('../partials/bottom') %>

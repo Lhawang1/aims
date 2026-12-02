@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#014421">
+<title><%= title %> · AIMS · DGPC</title>
+<link rel="preload" href="/static/inter.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="icon" href="/static/dgpc-logo.jpg">
+<link rel="stylesheet" href="/static/style.css?v=<%= assetV %>">
+<link rel="stylesheet" href="/static/components.css?v=<%= assetV %>">
+<script src="/static/app.js?v=<%= assetV %>" defer></script>
+</head>
+<body>
+<% if (user) {
+  const r = user.role, staff = r === 'AUDIT_HEAD' || r === 'AUDITOR', head = r === 'AUDIT_HEAD';
+  const on = (p) => path === p || path.startsWith(p + '/');
+  const nav = [];
+  nav.push({ group: null, items: [{ href: '/', label: 'Dashboard', icon: 'layout-dashboard' }] });
+  // Menu structure follows the Figma sidebar: Audit, PAC (incl. the three response dashboards and External Audit), Master Entry.
+  if (staff || r === 'PLANT_HEAD') nav.push({ group: 'Audit', items: [
+    { href: '/plans', label: 'Audit Plan', icon: 'calendar-days' },
+    staff && { href: '/notifications', label: 'Notification', icon: 'bell' },
+  ] });
+  // Observations (and their Draft / Final reports) are visible to everyone, read only; ADMIN sees just that item here.
+  nav.push({ group: 'PAC', items: r === 'ADMIN' ? [{ href: '/observations', label: 'Observations', icon: 'eye' }] : [
+    staff && { href: '/pacs', label: 'PAC Creation', icon: 'circle-plus' },
+    (staff || r === 'PLANT_HEAD') && { href: '/analysis', label: 'PAC Analysis', icon: 'search' },
+    { href: '/observations', label: 'Observations', icon: 'eye' },
+    { href: '/responses/direct', label: 'Direct Response', icon: 'reply' },
+    { href: '/responses/supervisory', label: 'Supervisory Response', icon: 'user-check' },
+    { href: '/responses/plant_head', label: 'Plant Response', icon: 'factory' },
+    staff && { href: '/external', label: 'External Audit', icon: 'landmark' },
+  ] });
+  // DGPC Structure is visible to everyone; the create/assign screens only to those who can change master data.
+  const editor = r === 'ADMIN' || head;
+  nav.push({ group: 'DGPC Structure', items: [
+    { href: '/master/structure', label: 'Organisation Structure', icon: 'network' },
+    { href: '/master/plants', label: 'Plant Creation', icon: 'building-2' },
+    { href: '/master/processes', label: 'Process', icon: 'workflow' },
+    { href: '/master/users/new', label: 'User Creation', icon: 'user-plus' },
+    { href: '/master/users', label: 'User Information', icon: 'users' },
+    editor && { href: '/master/roles', label: 'Assign Roles', icon: 'user-cog' },
+  ] });
+  nav.push({ group: 'Audit clearance', items: [
+    { href: '/clearance', label: 'My Clearance', icon: 'badge-check' },
+    head && { href: '/clearance/admin', label: 'Clearance Applications', icon: 'shield-check' },
+  ] });
+  if (r === 'ADMIN' || head) nav.push({ group: 'System', items: [
+    { href: '/emails', label: 'Email Log', icon: 'mail' },
+    { href: '/trail', label: 'Audit Trail', icon: 'history' },
+  ] });
+  const groups = nav.map((g) => ({ ...g, items: g.items.filter(Boolean) })).filter((g) => g.items.length);
+  // Longest matching href wins, so /observations/reports doesn't also light up /observations.
+  const best = groups.flatMap((g) => g.items.map((i) => ({ ...i, group: g.group })))
+    .filter((i) => (i.href === '/' ? path === '/' : on(i.href))).sort((a, b) => b.href.length - a.href.length)[0];
+  const initials = user.name.split(/\s+/).map((w) => w[0]).slice(0, 2).join('').toUpperCase();
+%>
+<a class="skip" href="#main">Skip to content</a>
+<div class="shell">
+  <aside class="sidebar" id="sidebar" aria-label="Main navigation">
+    <a class="brand" href="/">
+      <span class="brand-logo"><img src="/static/dgpc-logo.jpg" alt="Druk Green Power Corporation Limited" width="58" height="58"></span>
+      <span class="brand-text"><strong>Audit Information Management System</strong><small>Accountability &amp; Excellence</small></span>
+    </a>
+    <nav class="nav">
+      <% for (const g of groups) { %>
+        <% if (g.group) { %>
+        <details class="nav-group" open>
+          <summary><span><%= g.group %></span><%- icon('chevron-down', 'chev') %></summary>
+        <% } %>
+          <% for (const i of g.items) { const n = navCounts[i.href]; const act = best && best.href === i.href; %>
+            <a href="<%= i.href %>" class="<%= act ? 'active' : '' %>" <%= act ? 'aria-current=page' : '' %>><%- icon(i.icon) %><span><%= i.label %></span><% if (n) { %><b class="count"><%= n %></b><% } %></a>
+          <% } %>
+        <% if (g.group) { %></details><% } %>
+      <% } %>
+    </nav>
+    <div class="me">
+      <span class="avatar"><%= initials %></span>
+      <span class="me-text"><strong><%= user.name %></strong><small><%= lib.ROLES[user.role] %></small></span>
+    </div>
+  </aside>
+  <div class="main">
+    <header class="topbar">
+      <button class="icon-btn menu-btn" type="button" data-toggle="sidebar" aria-label="Open menu" aria-controls="sidebar"><%- icon('menu') %></button>
+      <form class="topsearch" method="get" action="/search" role="search">
+        <%- icon('search') %>
+        <input type="search" name="q" placeholder="Search audits, PAC, observations…" aria-label="Search" value="<%= path === '/search' ? (query.q || '') : '' %>">
+      </form>
+      <div class="top-right">
+        <details class="usermenu">
+          <summary>
+            <span class="who"><strong><%= user.name %></strong><small><%= lib.ROLES[user.role] %></small></span>
+            <span class="avatar dark"><%= initials %></span>
+          </summary>
+          <div class="menu">
+            <div class="menu-head"><strong><%= user.name %></strong><small>Employee ID <%= user.emp_id %><%= user.plant_id ? ' · ' + lib.unitName(user.plant_id) : '' %></small></div>
+            <a href="/account/password"><%- icon('key-round') %>Change password</a>
+            <form method="post" action="/logout"><input type="hidden" name="_csrf" value="<%= csrf %>"><button type="submit"><%- icon('log-out') %>Sign out</button></form>
+          </div>
+        </details>
+      </div>
+    </header>
+    <main class="content" id="main">
+      <% if (best && best.group && path !== '/') { %>
+        <nav class="crumbs" aria-label="Breadcrumb"><span><%= best.group.replace(/\b\w/g, (c) => c.toUpperCase()) %></span><span aria-hidden="true">/</span><strong><%= title %></strong></nav>
+      <% } %>
+<% } else { %>
+<div class="auth-shell">
+<% } %>
+<% for (const f of flash) { %>
+  <div class="flash <%= f.type %>" role="<%= f.type === 'error' ? 'alert' : 'status' %>"><%= f.msg %></div>
+<% } %>

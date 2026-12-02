@@ -1,0 +1,33 @@
+<%- include('../partials/top') %>
+<%
+  const canEdit = (user.role === 'AUDIT_HEAD' || user.role === 'AUDITOR') && !e.archived;
+  const ro = canEdit ? '' : 'readonly', dis = canEdit ? '' : 'disabled';
+  const err = (k) => errors[k] ? `<div class="err-text">${lib.rich.sanitize(errors[k])}</div>` : '';
+  const yNow = new Date().getFullYear();
+%>
+<div class="page-head"><div></div><div class="actions"><a class="back-link" href="/external">‹ Back to dashboard</a></div></div>
+<form method="post" action="/external<%= e.id ? '/' + e.id : '' %>?_csrf=<%= csrf %>" enctype="multipart/form-data" data-progress>
+  <div class="green-head"><h2>External Audit Creation Form</h2><% if (e.id) { %><span class="tag">Edit · <%= e.ref_no %></span><% } %></div>
+  <div class="green-body hform">
+    <div class="row"><label>Observation No</label><div><input type="text" value="<%= e.ref_no || '' %>" placeholder="EA-<%= e.year || yNow %>-…" readonly><div class="hint">Generated automatically when the entry is first saved.</div></div></div>
+    <div class="row"><label class="req" for="observation">Observation(s)</label><div><input id="observation" type="text" name="observation" value="<%= e.observation || '' %>" required <%= ro %>><%- err('observation') %></div></div>
+    <div class="row"><label class="req" for="para">Para</label><div><input id="para" type="text" name="para" value="<%= e.para || '' %>" placeholder="e.g. Para 01" required <%= ro %>><%- err('para') %></div></div>
+    <div class="row"><label class="req" for="plant_id">Plant</label><div>
+      <select id="plant_id" name="plant_id" required <%= dis %>><option value="">Select</option><option value="ALL" <%= e.all_plants ? 'selected' : '' %>><%= lib.ALL_PLANTS_LABEL %></option><% for (const pl of lib.plants()) { %><option value="<%= pl.id %>" <%= !e.all_plants && e.plant_id === pl.id ? 'selected' : '' %>><%= pl.code || pl.name %> · <%= pl.name %></option><% } %></select><%- err('plant_id') %></div></div>
+    <div class="row"><label class="req" for="auditing_org">Auditing Organization</label><div>
+      <select id="auditing_org" name="auditing_org" required <%= dis %>><option value="">Select</option><% for (const o of lib.AUDITING_ORGS) { %><option value="<%= o %>" <%= e.auditing_org === o ? 'selected' : '' %>><%= o %> (<%= lib.AUDITING_ORG_LABEL[o] %>)</option><% } %></select><%- err('auditing_org') %></div></div>
+    <div class="row"><label class="req" for="year">Year</label><div>
+      <select id="year" name="year" required <%= dis %>><% for (let y = yNow + 1; y >= yNow - 8; y--) { %><option <%= Number(e.year) === y ? 'selected' : '' %>><%= y %></option><% } %></select><%- err('year') %></div></div>
+    <div class="row"><label>Start Date / End Date</label><div><div class="two"><input type="date" name="start_date" value="<%= lib.isoDate(e.start_date) %>" aria-label="Start date" <%= ro %>><input type="date" name="end_date" value="<%= lib.isoDate(e.end_date) %>" aria-label="End date" class="<%= errors.end_date ? 'invalid' : '' %>" <%= ro %>></div>
+      <div class="hint">End Date must be on or after Start Date.</div><%- err('end_date') %></div></div>
+    <div class="row"><label for="auditor_comments">Auditor's Comments</label><div><textarea id="auditor_comments" name="auditor_comments" data-rich <%= ro %>><%- lib.rich.sanitize(e.auditor_comments) %></textarea></div></div>
+    <hr>
+    <div class="row"><label for="status">Status</label><div><select id="status" name="status" <%= dis %>><% for (const s of lib.EXTERNAL_STATUSES) { %><option <%= e.status === s ? 'selected' : '' %>><%= s %></option><% } %></select></div></div>
+    <div class="row"><label for="management_response">Management Response</label><div><textarea id="management_response" name="management_response" <%= ro %>><%= e.management_response || '' %></textarea></div></div>
+    <div class="row"><label>Supporting Documents</label><div>
+      <% if (attachments.length) { %><ul class="files grid2"><% for (const a of attachments) { %><li><a class="file-link" href="/attachments/<%= a.id %>"><%- icon('paperclip') %><%= a.original_name %></a> <span class="muted sm"><%= lib.fmtSize(a.size) %></span></li><% } %></ul><% } %>
+      <% if (canEdit) { %><input type="file" name="files" multiple data-dropzone data-accept=".pdf,.jpg,.jpeg,.png,.doc,.docx,.xls,.xlsx" data-max-mb="10"><div class="hint">pdf, jpg, png, docx, xlsx · max 10 MB each</div><% } %><%- err('files') %></div></div>
+    <% if (canEdit) { %><div class="row"><span></span><div class="filebar"><button class="btn"><%= e.id ? 'Update' : 'Save' %></button><a class="btn" href="/external">Back</a><div class="progress" hidden><div class="bar"></div><span class="pct"></span></div></div></div><% } %>
+  </div>
+</form>
+<%- include('../partials/bottom') %>

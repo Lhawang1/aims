@@ -1,0 +1,21 @@
+<%- include('../partials/top') %>
+<div class="page-head"><h1>Email #<%= e.id %></h1><div class="actions"><a class="btn ghost" href="/emails">Back to log</a></div></div>
+<section class="card">
+  <dl class="kv">
+    <dt>Status</dt><dd><span class="badge <%= e.status === 'Sent' ? 'b-ok' : e.status === 'Failed' ? 'b-bad' : 'b-info' %>"><%= e.status %></span></dd>
+    <dt>To</dt><dd><%= e.to_addr %></dd>
+    <% if (e.cc) { %><dt>CC</dt><dd><%= e.cc %></dd><% } %>
+    <dt>Subject</dt><dd><%= e.subject %></dd>
+    <dt>Queued</dt><dd><%= lib.fmtDateTime(e.created_at) %> by <%= lib.userName(e.created_by) || 'system' %></dd>
+    <dt>Attempts</dt><dd><%= e.attempts %> of <%= e.max_attempts %></dd>
+    <% if (e.sent_at) { %><dt>Sent</dt><dd><%= lib.fmtDateTime(e.sent_at) %> · <%= e.delivery_note %></dd><% } %>
+    <% if (e.last_error) { %><dt>Last error</dt><dd style="color:var(--bad)"><%= e.last_error %></dd><% } %>
+    <% if (e.attachments_json) { %><dt>Attachments</dt><dd><%= JSON.parse(e.attachments_json).map((a) => a.filename).join(', ') %></dd><% } %>
+  </dl>
+  <div class="section-title">Body</div>
+  <div class="pre"><%= e.body_text %></div>
+  <% if (e.status === 'Failed') { %>
+  <div class="form-actions"><form method="post" action="/emails/<%= e.id %>/retry"><input type="hidden" name="_csrf" value="<%= csrf %>"><button class="btn">Retry sending</button></form></div>
+  <% } %>
+</section>
+<%- include('../partials/bottom') %>

@@ -1,0 +1,17 @@
+'use strict';
+const config = require('./config');
+const { db } = require('./db');
+const app = require('./app');
+const mailer = require('./mailer');
+
+if (db.users.count() === 0) {
+  console.log('No users found: loading demo data...');
+  require('./seed').seed();
+}
+
+mailer.start();
+app.listen(config.port, () => {
+  console.log(`AIMS running at ${config.appUrl}`);
+  console.log(`Data folder: ${config.dataDir}`);
+  console.log(mailer.smtpConfigured() ? `Email: SMTP ${config.mail.host}:${config.mail.port}` : 'Email: SMTP not configured, emails are written to data/outbox');
+});

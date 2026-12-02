@@ -1,0 +1,74 @@
+<%- include('../partials/top') %>
+<% const head = user.role === 'AUDIT_HEAD'; const err = (k) => errors[k] ? `<div class="err-text">${lib.rich.sanitize(errors[k])}</div>` : ''; %>
+<div class="page-head">
+  <div><h1>Audit Notifications</h1><p class="sub">Notify auditors and plants of scheduled audits</p></div>
+  <% if (head) { %><div class="actions"><button class="btn" type="button" data-modal-open="generate"><%- icon('plus') %>Generate Audit Notification</button></div><% } %>
+</div>
+
+<% if (justSent) { %>
+  <div class="banner"><span><b>Notification #<%= justSent.id %> generated.</b> Sent to <%= lib.user(justSent.auditor_id)?.name %> and the <%= lib.unitName(justSent.plant_id) %> owners.</span><a class="end" href="/notifications/<%= justSent.id %>/letter">Download PDF letter</a></div>
+<% } %>
+
+<section class="kpis five" aria-label="Notification totals">
+  <% for (const k of kpis) { %><div class="kpi"><span class="kpi-l"><%= k.label %><span class="dot-r" style="background:<%= k.dot %>"></span></span><span class="kpi-n"><%= String(k.value).padStart(2, '0') %></span></div><% } %>
+</section>
+
+<div class="table-wrap"><table data-table data-filter-row="off" data-noun="entries">
+  <thead><tr><th data-default-sort="asc">ID</th><th>Plant</th><th>Financial Year</th><th>Start Date</th><th>End Date</th><th>Auditor</th><th>Generation Date</th><th>Status</th><th data-sort="none" data-filter="none"></th></tr></thead>
+  <tbody>
+  <% if (!rows.length) { %><tr><td colspan="9" class="empty">No audit notifications yet.<%= head ? ' Click "Generate Audit Notification".' : '' %></td></tr><% } %>
+  <% for (const n of rows) { %>
+    <tr>
+      <td><b><a href="<%= n.letter_path ? '/notifications/' + n.id + '/letter' : '#' %>"><%= n.id %></a></b></td>
+      <td><%= lib.unitName(n.plant_id) %></td><td><%= lib.fyLabel(n.fy) %></td>
+      <td><%= lib.isoDate(n.start_date) %></td><td><%= lib.isoDate(n.end_date) %></td>
+      <td><%= lib.user(n.auditor_id)?.name || '' %></td><td><%= lib.isoDate(n.generated_at) %></td>
+      <td><span class="badge <%= STATUS_PILL[n.live] %>"><%= n.live %></span></td>
+      <td class="nowrap">
+        <% if (n.letter_path) { %><a class="link-sm" href="/notifications/<%= n.id %>/letter">Letter</a><% } %>
+        <% if (head && n.status === 'Draft') { %><form method="post" action="/notifications/<%= n.id %>/send" class="inline"><input type="hidden" name="_csrf" value="<%= csrf %>"><button class="btn sm">Send</button></form><% } %>
+        <% if (head && ['Draft', 'Sent'].includes(n.live)) { %><form method="post" action="/notifications/<%= n.id %>/cancel" class="inline"><input type="hidden" name="_csrf" value="<%= csrf %>"><button class="btn sm ghost" data-confirm-dialog="cancel-confirm">Cancel</button></form><% } %>
+      </td>
+    </tr>
+  <% } %>
+  </tbody>
+</table></div>
+
+<% if (head && clearances.length) { %>
+<section class="card">
+  <div class="card-head"><div><h2>Audit clearance applications</h2><p class="card-sub">Pending applications for your decision</p></div><a class="link-sm" href="/clearance/admin">Open all</a></div>
+  <div class="table-wrap plain"><table>
+    <thead><tr><th>Employee ID</th><th>Name</th><th>Purpose</th><th>Raised On</th><th></th></tr></thead>
+    <tbody><% for (const c of clearances) { const u = lib.user(c.user_id) || {}; %><tr><td><b><%= u.emp_id %></b></td><td><%= u.name %></td><td><%= c.purpose %></td><td><%= lib.isoDate(c.created_at) %></td><td><a class="link-sm" href="/clearance/admin/<%= c.id %>">Review</a></td></tr><% } %></tbody>
+  </table></div>
+</section>
+<% } %>
+
+<% if (head) { %>
+<dialog class="modal" id="generate" aria-labelledby="gen-h" <%= open === 'generate' ? 'data-open' : '' %>>
+  <form method="post" action="/notifications?_csrf=<%= csrf %>" enctype="multipart/form-data">
+    <div class="modal-h"><div><h2 id="gen-h">Generate Audit Notification</h2><p>The auditor and plant owners are notified when you generate</p></div><button class="modal-x" data-modal-close aria-label="Close">×</button></div>
+    <div class="modal-b">
+      <div class="grid g2">
+        <div><label class="req" for="g-plant">Plant</label><%- include('../partials/plant-select', { name: 'plant_id', value: form.plant_id, required: true, placeholder: 'Select', attrs: `id="g-plant" class="${errors.plant_id ? 'invalid' : ''}"` }) %><%- err('plant_id') %></div>
+        <div><label class="req" for="g-fy">Financial Year</label><select id="g-fy" name="fy" required><% for (const y of years) { %><option value="<%= y %>" <%= Number(form.fy) === y ? 'selected' : '' %>><%= lib.fyLabel(y) %></option><% } %></select></div>
+        <div><label class="req" for="g-start">Start Date</label><input id="g-start" type="date" name="start_date" value="<%= form.start_date || '' %>" required class="<%= errors.start_date ? 'invalid' : '' %>"><%- err('start_date') %></div>
+        <div><label class="req" for="g-end">End Date</label><input id="g-end" type="date" name="end_date" value="<%= form.end_date || '' %>" required class="<%= errors.end_date ? 'invalid' : '' %>"><%- err('end_date') %></div>
+        <div class="span-all"><label class="req" for="g-aud">Auditor</label>
+          <select id="g-aud" name="auditor_id" required class="<%= errors.auditor_id ? 'invalid' : '' %>"><option value="">Select</option><% for (const a of auditors) { %><option value="<%= a.id %>" <%= Number(form.auditor_id) === a.id ? 'selected' : '' %>><%= a.name %></option><% } %></select>
+          <div class="hint">Only users with the Auditor role are listed</div><%- err('auditor_id') %></div>
+        <div class="span-all"><label for="g-proc">Audit Plan / processes to audit <span class="opt">(optional)</span></label>
+          <select id="g-proc" name="process_nos" multiple data-chips data-placeholder="Add process…">
+            <% const chosen = lib.asArray(form.process_nos).map(String); const seenNo = new Set(); for (const p of planProcs) { if (seenNo.has(p.process_no)) continue; seenNo.add(p.process_no); %><option value="<%= p.process_no %>" <%= chosen.includes(p.process_no) ? 'selected' : '' %>><%= p.process_no %> <%= p.l2_process %></option><% } %>
+          </select></div>
+        <div class="span-all"><label for="g-rem">Remarks <span class="opt">(optional)</span></label><textarea id="g-rem" name="remarks" placeholder="Add any notes for the auditor or plant…"><%= form.remarks || '' %></textarea></div>
+        <div class="span-all"><label for="g-sig">Signature for the letter <span class="opt">(optional)</span></label><input id="g-sig" type="file" name="signature" accept=".png,.jpg,.jpeg"><%- err('signature') %></div>
+      </div>
+      <div class="banner blue"><%- icon('bell') %>Status will be set to Sent and the generation date to today's date.</div>
+    </div>
+    <div class="modal-f end"><button class="btn ghost" data-modal-close>Cancel</button><button class="btn secondary" name="action" value="draft">Save as draft</button><button class="btn" name="action" value="send">Generate &amp; Send</button></div>
+  </form>
+</dialog>
+<dialog class="modal sm confirm" id="cancel-confirm"><div class="modal-b"><h2>Cancel this audit notification?</h2><p class="muted">The audit is marked Cancelled. Plants are not emailed again.</p></div><div class="modal-f end"><button class="btn ghost" data-modal-close>Keep it</button><button class="btn danger" data-confirm-ok>Cancel notification</button></div></dialog>
+<% } %>
+<%- include('../partials/bottom') %>

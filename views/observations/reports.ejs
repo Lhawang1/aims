@@ -1,0 +1,36 @@
+<%- include('../partials/top') %>
+<div class="page-head"><div><h1>Draft / Final Reports</h1><p class="muted">Reports are saved to the DMS folder and emailed to Internal Audit, the Plant Head and every accountable person on the included observations.</p></div></div>
+<%- include('../partials/errors') %>
+<div class="split">
+  <section class="card">
+    <div class="card-head"><h2>Generated reports</h2></div>
+    <div class="table-wrap"><table>
+      <thead><tr><th>Type</th><th>Report</th><th>Generated</th><th>By</th><th></th></tr></thead>
+      <tbody>
+      <% if (!list.length) { %><tr><td colspan="5" class="empty">No reports yet.</td></tr><% } %>
+      <% for (const r of list) { %>
+        <tr><td><span class="badge <%= r.kind === 'Final' ? 'b-ok' : 'b-info' %>"><%= r.kind %></span></td><td><%= r.title %></td>
+          <td class="nowrap sm"><%= lib.fmtDateTime(r.created_at) %></td><td class="sm"><%= lib.user(r.created_by)?.name %></td>
+          <td><a href="/observations/reports/<%= r.id %>/download">Download</a></td></tr>
+      <% } %>
+      </tbody>
+    </table></div>
+  </section>
+  <form method="post" action="/observations/reports" class="card">
+    <input type="hidden" name="_csrf" value="<%= csrf %>">
+    <div class="card-head"><h2><%= kind %> Report Generation</h2></div>
+    <div class="stack">
+      <div><label>Report type</label>
+        <select name="kind"><option value="Draft" <%= kind === 'Draft' ? 'selected' : '' %>>Draft report</option><option value="Final" <%= kind === 'Final' ? 'selected' : '' %>>Final report (includes management responses)</option></select></div>
+      <div><label class="req">Plant</label><%- include('../partials/plant-select', { name: 'plant_id', value: form.plant_id, required: true, placeholder: 'Select…' }) %></div>
+      <div class="grid g2">
+        <div><label class="req" for="from">From Date</label><input id="from" type="date" name="from" value="<%= form.from || '' %>" required></div>
+        <div><label class="req" for="to">To Date</label><input id="to" type="date" name="to" value="<%= form.to || '' %>" required></div>
+      </div>
+      <div><label for="latest">Latest Date for responses</label><input id="latest" type="date" name="latest" value="<%= form.latest || '' %>"><div class="hint">Shown on the report as the management response deadline.</div></div>
+      <div><label for="extra">Additional recipients</label><input id="extra" type="text" name="extra" value="<%= form.extra || '' %>" placeholder="optional, comma separated"></div>
+    </div>
+    <div class="form-actions"><button class="btn">Generate <%= kind %> Report</button></div>
+  </form>
+</div>
+<%- include('../partials/bottom') %>

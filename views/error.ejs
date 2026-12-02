@@ -1,0 +1,16 @@
+<%- include('partials/top') %>
+<% if (user) { %>
+<div class="card" style="max-width:620px;margin-top:8px">
+  <h1><%= title %></h1>
+  <p class="muted" style="margin-top:8px"><%= message %></p>
+  <div class="form-actions"><a class="btn" href="/">Go to dashboard</a></div>
+</div>
+<% } else { %>
+<section class="auth-panel" style="grid-column:1/-1">
+  <div class="auth-card">
+    <div class="org"><img src="/static/dgpc-logo.jpg" alt="DGPC logo" width="56" height="56"><span><strong><%= orgName %></strong><small>Internal Audit</small></span></div>
+    <h1><%= title %></h1><p class="lead"><%= message %></p><a class="btn" href="/login">Sign in</a>
+  </div>
+</section>
+<% } %>
+<%- include('partials/bottom') %>
