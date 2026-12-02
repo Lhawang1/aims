@@ -36,7 +36,7 @@ function navCounts(u) {
   }
   for (const stage of ['direct', 'supervisory', 'plant_head']) {
     const n = db.observations.count((o) => {
-      if (o.status !== 'Open' || o.stage !== stage) return false;
+      if (o.status !== 'Open' || o.stage !== stage || !lib.draftGenerated(o)) return false;
       const a = lib.analysisOf(o.pac_id);
       return a && a[{ direct: 'direct_user_id', supervisory: 'supervisory_user_id', plant_head: 'plant_head_user_id' }[stage]] === u.id;
     });

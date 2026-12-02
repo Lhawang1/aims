@@ -3,7 +3,7 @@
    const cols = stage === 'audit_head' ? STAGES : STAGES.filter((s) => s !== 'audit_head'); %>
 <div class="page-head"><div><h1><%= heading %></h1><p class="sub"><%= stage === 'audit_head' ? 'Observations where Direct, Supervisory and Plant Head responses are all submitted and locked' : `Observations where you are the ${roleText}` %></p></div></div>
 <div class="banner"><%- icon(stage === 'audit_head' ? 'message-square' : 'user-check') %><span>
-  <% if (stage === 'direct') { %>The draft report was emailed to you. Give your response once; after you submit, you cannot edit it.<% } %>
+  <% if (stage === 'direct') { %>Responses open once the Draft report has been issued to the Finance Head and Plant Head. Give your response once; after you submit, you cannot edit it.<% } %>
   <% if (stage === 'supervisory') { %>Give your response. Before you submit you can also edit the Direct Response. After you submit, you cannot edit anything.<% } %>
   <% if (stage === 'plant_head') { %>Give your response. Before you submit you can also edit the Direct and Supervisory Responses. After you submit, all responses are locked and go to the Audit Head.<% } %>
   <% if (stage === 'audit_head') { %>You can view all three responses and add your further comment. The responses themselves cannot be edited.<% } %>

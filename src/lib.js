@@ -7,6 +7,7 @@ const ROLES = {
   AUDIT_HEAD: 'Internal Auditor Head',
   AUDITOR: 'Auditor',
   PLANT_HEAD: 'Plant Head',
+  FINANCE_HEAD: 'Finance Head',
   ADMIN: 'System Admin',
   EMPLOYEE: 'Employee',
 };
@@ -143,6 +144,20 @@ function plantOfUnit(id) {
 }
 const processByNo = (no) => db.processes.findOne((p) => p.process_no.toLowerCase() === String(no || '').trim().toLowerCase());
 const analysisOf = (pacId) => db.pac_analysis.findOne((a) => a.pac_id === Number(pacId)) || null;
+/** The Draft report that opened responses for an observation (newest first), or null if none has been generated yet. */
+function draftReportOf(o) {
+  if (!o) return null;
+  const list = db.reports.find((r) => r.kind === 'Draft' && (JSON.parse(r.params_json || '{}').observation_ids || []).includes(o.id));
+  return list.sort((a, b) => b.id - a.id)[0] || null;
+}
+/** Responses can be given only after a Draft report including the observation has been generated. */
+const draftGenerated = (o) => Boolean(o && (o.draft_sent_at || draftReportOf(o)));
+/** Finance Head(s) who receive the Draft report: the plant's own Finance Head, else every Finance Head. */
+function financeHeadsFor(plantId) {
+  const all = db.users.find((u) => u.active && u.role === 'FINANCE_HEAD');
+  const own = all.filter((u) => u.plant_id === Number(plantId));
+  return own.length ? own : all;
+}
 const observationOfPac = (pacId) => db.observations.findOne((o) => o.pac_id === Number(pacId)) || null;
 
 /** Open observations where the user is named in any accountability (FR-E3). */
@@ -168,6 +183,7 @@ function pacStatusLabel(p) {
     const o = observationOfPac(p.id);
     if (!o) return 'Observation';
     if (o.status === 'Closed') return 'Closed';
+    if (o.stage === 'direct' && !draftGenerated(o)) return 'Awaiting Draft Report';
     return { direct: 'Pending Response Of Direct Accountability', supervisory: 'Pending Response Of Supervisory Accountability', plant_head: 'Pending Response Of Plant Head', audit_head: 'Pending Audit Head Further Comment', responded: 'Completed' }[o.stage];
   }
   return p.status;
@@ -212,7 +228,7 @@ module.exports = {
   validateEmpId, numberError, pacOrder, isEmail, splitEmails, weightOf, matrixRisk, riskPill,
   fyOf, fyLabel, fyShort, parseFy, quarterRange, quarterOfDate, trail,
   user, unit, unitName, unitCode, ALL_PLANTS_LABEL, extPlantName, extPlantCode, fullName, userName, plants, units, activeUsers, usersByRole, plantHeadOf, plantOwners, plantOfUnit,
-  processByNo, analysisOf, observationOfPac, openAccountabilities, pacStatusLabel,
+  processByNo, analysisOf, observationOfPac, draftReportOf, draftGenerated, financeHeadsFor, openAccountabilities, pacStatusLabel,
   fmtDate, fmtDateTime, isoDate, fmtSize, toInputDate, pad3, matches, inRange, asArray, safePath, initials,
   rich,
 };

@@ -60,7 +60,7 @@
 <div class="form-foot">
   <% if (causeEdit || riskEdit) { %><button class="btn" name="action" value="update">Update</button><% } %>
   <button class="btn" name="action" value="send" <%= canSend && !observation ? '' : 'disabled' %>>Send Draft</button>
-  <span class="note"><%= observation ? 'Draft already sent. A PAC can create only one Observation.' : (a.direct_user_id ? `Send Draft creates the Observation and emails the draft report to ${lib.userName(a.direct_user_id)}. It can be sent only once.` : 'Send Draft creates the Observation and emails the draft report to the Direct Accountability person. It can be sent only once.') %><% if (!observation && missing.length && canSend) { %> Still needed: <%= missing.join(', ') %>.<% } %></span>
+  <span class="note"><%= observation ? 'Draft already sent. A PAC can create only one Observation.' : 'Send Draft creates the Observation (only once). Then generate its Draft report in Result and Conclusion: it goes to the Finance Head and the Plant Head, and responses open after that.' %><% if (!observation && missing.length && canSend) { %> Still needed: <%= missing.join(', ') %>.<% } %></span>
   <span class="meta"><%= a.sent_at ? `Draft sent by ${lib.user(a.sent_by)?.name} · ${lib.fmtDateTime(a.sent_at)}` : a.updated_by ? `Last updated by ${lib.user(a.updated_by)?.name} · ${lib.fmtDateTime(a.updated_at)}` : '' %></span>
 </div>
 </form>

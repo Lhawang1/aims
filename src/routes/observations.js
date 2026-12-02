@@ -3,6 +3,7 @@
 const router = require('express').Router();
 const fs = require('fs');
 const path = require('path');
+const config = require('../config');
 const { db, now } = require('../db');
 const lib = require('../lib');
 const files = require('../files');
@@ -54,7 +55,20 @@ router.post('/reports', editors, async (req, res) => {
   // Final report: open the editor first so the report text can be changed before it is issued.
   if (kind === 'Final' && req.body.confirm !== '1') return editor(req, res, { form, obs });
   const rep = await generate(req, kind, form, obs, kind === 'Final' ? textFrom(req.body) : null);
+  if (rep.noFinanceHead) flash(req, 'error', 'No Finance Head is set up, so the Draft report went to the Plant Head only. Give a user the Finance Head role in Assign Roles.');
   res.redirect(`/observations?report=${rep.id}`);
+});
+
+/** Generate the Draft report for one observation (from its Result and Conclusion page). */
+router.post('/:id/draft', editors, async (req, res) => {
+  const o = db.observations.get(req.params.id);
+  if (!o) return notFound(res);
+  const today = new Date().toISOString().slice(0, 10);
+  const form = { kind: 'Draft', plant_id: String(o.plant_id), from: String(o.created_at).slice(0, 10), to: today, latest: '' };
+  const rep = await generate(req, 'Draft', form, [o], null);
+  if (rep.noFinanceHead) flash(req, 'error', 'No Finance Head is set up, so the Draft report went to the Plant Head only. Give a user the Finance Head role in Assign Roles.');
+  flash(req, 'success', `Draft report generated and sent to the Finance Head and Plant Head. Responses for ${o.ref_no} are now open.`);
+  res.redirect(`/observations/${o.id}`);
 });
 
 const textFrom = (b) => Object.fromEntries(reports.REPORT_SECTIONS.map(([k]) => [k, String(b[`text_${k}`] ?? '').replace(/\r\n/g, '\n').trim()]));
@@ -76,8 +90,32 @@ async function generate(req, kind, form, obs, text) {
     params_json: JSON.stringify({ ...form, observation_ids: obs.map((o) => o.id), text }),
     file_path: file, file_name: path.basename(file), created_by: req.user.id, created_at: now(),
   });
-  const to = new Set(lib.usersByRole('AUDIT_HEAD').map((h) => h.email).filter(Boolean));
   const ph = lib.plantHeadOf(form.plant_id);
+  if (kind === 'Draft') {
+    // The Draft report goes to the Finance Head and the Plant Head only. Generating it is what opens the responses.
+    const fh = lib.financeHeadsFor(form.plant_id);
+    mailer.queue({
+      to: [...fh.map((u) => u.email), ph?.email].filter(Boolean), subject: `Draft Internal Audit Report: ${lib.unitName(form.plant_id)}`,
+      text: `Please find attached the draft internal audit report for ${lib.unitName(form.plant_id)} covering ${lib.fmtDate(form.from)} to ${lib.fmtDate(form.to)} (${obs.length} observation(s)).\n\nThe accountable persons can now give their management responses in AIMS.\n\nHead, Internal Audit`,
+      attachments: [{ filename: rep.file_name, path: file }], relatedType: 'report', relatedId: rep.id, userId: req.user.id,
+    });
+    for (const o of obs) {
+      if (o.draft_sent_at) continue;
+      db.observations.update(o.id, { draft_sent_at: now(), draft_report_id: rep.id });
+      const a = lib.analysisOf(o.pac_id) || {};
+      const direct = lib.user(a.direct_user_id);
+      if (o.status === 'Open' && o.stage === 'direct' && direct) {
+        mailer.queue({
+          to: direct.email, subject: `Audit observation ${o.ref_no}: your Direct Response is now open`,
+          text: `Dear ${direct.name},\n\nThe draft internal audit report including observation ${o.ref_no} "${o.title}" (${lib.unitName(o.plant_id)}) has been issued. You are named as the Direct Accountability person.${lib.rich.isEmpty(a.direct_comment) ? '' : `\n\nAudit Head's note: ${lib.rich.toText(a.direct_comment)}`}\n\nPlease give your Direct Response in AIMS: ${config.appUrl}/responses/direct/${o.id}\nOnce submitted, your response cannot be edited.\n\nHead, Internal Audit`,
+          relatedType: 'observation', relatedId: o.id, userId: req.user.id,
+        });
+      }
+    }
+    lib.trail(req.user.id, 'report_generated', 'report', rep.id, { kind, observations: obs.length, to: 'Finance Head, Plant Head' });
+    return Object.assign(rep, { noFinanceHead: !fh.length, noPlantHead: !ph });
+  }
+  const to = new Set(lib.usersByRole('AUDIT_HEAD').map((h) => h.email).filter(Boolean));
   if (ph?.email) to.add(ph.email);
   for (const o of obs) {
     const a = lib.analysisOf(o.pac_id) || {};
@@ -128,7 +166,7 @@ router.get('/:id', (req, res) => {
     editable: access.canEditObservation(req.user) && o.status === 'Open',
     canUpload: o.status === 'Open' && (access.canEditObservation(req.user) || access.accountableStage(req.user, o).length > 0), isHead: req.user.role === 'AUDIT_HEAD',
     attachments: files.attachmentsOf('observation', o.id), myStages: access.accountableStage(req.user, o),
-    label: lib.pacStatusLabel(db.pacs.get(o.pac_id) || {}), errors: [],
+    label: lib.pacStatusLabel(db.pacs.get(o.pac_id) || {}), errors: [], draft: lib.draftReportOf(o),
   });
 });
 

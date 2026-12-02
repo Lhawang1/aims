@@ -70,6 +70,7 @@ router.get('/', requireLogin, (req, res) => {
     add(db.clearances.count((c) => c.status === 'Pending'), 'Audit clearance applications to review', '/clearance/admin');
     add(db.email_log.count((e) => e.status === 'Failed'), 'Emails that failed to send', '/emails?status=Failed');
     add(db.pacs.count((p) => p.status === 'Analysis' && !p.archived), 'PACs waiting for your analysis', '/analysis');
+    add(db.observations.count((o) => o.status === 'Open' && !lib.draftGenerated(o)), 'Observations waiting for a Draft report', '/observations');
     add(db.observations.count((o) => o.status === 'Open' && o.stage === 'audit_head'), 'Responses waiting for your further comment', '/responses/audit_head');
     add(db.observations.count((o) => o.status === 'Open' && o.stage === 'responded'), 'Completed observations in Result and Conclusion', '/observations');
   }
@@ -78,7 +79,7 @@ router.get('/', requireLogin, (req, res) => {
     if (u.role === 'AUDITOR') add(db.pacs.count((p) => p.status === 'Analysis' && !p.archived), 'PACs in analysis (Audit Head)', '/analysis');
   }
   for (const stage of ['direct', 'supervisory', 'plant_head']) {
-    const n = db.observations.count((o) => o.status === 'Open' && o.stage === stage && access.accountableStage(u, o).includes(stage));
+    const n = db.observations.count((o) => o.status === 'Open' && o.stage === stage && lib.draftGenerated(o) && access.accountableStage(u, o).includes(stage));
     add(n, `Management responses due from you (${lib.STAGE_LABEL[stage]})`, `/responses/${stage}`);
   }
   const myClearances = db.clearances.find((c) => c.user_id === u.id).sort((a, b) => b.created_at.localeCompare(a.created_at)).slice(0, 3);

@@ -104,7 +104,8 @@ router.post('/:id', async (req, res) => {
   lib.trail(req.user.id, 'pac_analysis_updated', 'pac', p.id);
 
   if (req.body.action !== 'send') { flash(req, 'success', 'Analysis updated.'); return res.redirect(`/analysis/${p.id}`); }
-  // Send Draft: creates the Observation (only once), builds its draft report PDF and emails it to the Direct Accountability person.
+  // Send Draft: creates the Observation (only once). The Draft report itself is generated in Result and Conclusion and
+  // goes to the Finance Head and the Plant Head; responses open only after that.
   if (!pm.canSend) return forbidden(res);
   const m = missing(merged, p);
   if (m.length) { flash(req, 'error', `Complete these before Send Draft: ${m.join(', ')}.`); return res.redirect(`/analysis/${p.id}`); }
@@ -117,23 +118,8 @@ router.post('/:id', async (req, res) => {
   db.pac_analysis.update(a.id, { sent_by: req.user.id, sent_at: now(), plant_head_user_id: lib.plantHeadOf(p.plant_id)?.id || merged.plant_head_user_id });
   db.pacs.update(p.id, { status: 'Observation', updated_at: now() });
   lib.trail(req.user.id, 'observation_created', 'observation', o.id, { pac_id: p.id });
-  const direct = lib.user(merged.direct_user_id);
-  const today = new Date().toISOString().slice(0, 10);
-  const from = String(p.created_at || today).slice(0, 10);
-  const file = await reports.observationReport('Draft', [o], { plant_id: o.plant_id, from, to: today });
-  const rep = db.reports.insert({
-    kind: 'Draft', title: `Draft report · ${o.ref_no} · ${lib.unitName(o.plant_id)}`,
-    params_json: JSON.stringify({ kind: 'Draft', plant_id: o.plant_id, from, to: today, observation_ids: [o.id], auto: true }),
-    file_path: file, file_name: path.basename(file), created_by: req.user.id, created_at: now(),
-  });
-  mailer.queue({
-    to: direct?.email, subject: `Draft Internal Audit Report ${o.ref_no}: your response is required`,
-    text: `Dear ${direct?.name},\n\nPlease find attached the draft internal audit report for observation ${o.ref_no} "${o.title}" (${lib.unitName(o.plant_id)}). You are named as the Direct Accountability person.${lib.rich.isEmpty(merged.direct_comment) ? '' : `\n\nAudit Head's note: ${lib.rich.toText(merged.direct_comment)}`}\n\nPlease give your Direct Response in AIMS: ${config.appUrl}/responses/direct/${o.id}\nOnce submitted, your response cannot be edited.\n\nHead, Internal Audit`,
-    attachments: [{ filename: rep.file_name, path: file }], relatedType: 'observation', relatedId: o.id, userId: req.user.id,
-  });
-  lib.trail(req.user.id, 'report_generated', 'report', rep.id, { kind: 'Draft', observations: 1, auto: true });
-  flash(req, 'success', `Observation ${o.ref_no} created. The draft report was emailed to ${lib.userName(merged.direct_user_id)}.`);
-  res.redirect(`/analysis/${p.id}`);
+  flash(req, 'success', `Observation ${o.ref_no} created. Now generate its Draft report in Result and Conclusion: it goes to the Finance Head and the Plant Head, and responses open after that.`);
+  res.redirect(`/observations/${o.id}`);
 });
 
 module.exports = router;

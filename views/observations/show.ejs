@@ -69,6 +69,16 @@
     <% } %>
   </section>
   <div>
+    <section class="card">
+      <div class="card-head"><div><h2>Draft report</h2><p class="card-sub">Goes to the Finance Head and the Plant Head · responses open after it is issued</p></div></div>
+      <% if (draft) { %>
+        <p><span class="badge b-ok">Issued</span> <%= lib.fmtDateTime(draft.created_at) %></p>
+        <a class="file-link" href="/observations/reports/<%= draft.id %>/download"><%- icon('download') %>Download Draft report</a>
+      <% } else { %>
+        <p><span class="badge b-warn">Not generated</span> Responses are blocked until the Draft report is issued.</p>
+        <% if (editable) { %><form method="post" action="/observations/<%= o.id %>/draft"><input type="hidden" name="_csrf" value="<%= csrf %>"><button class="btn"><%- icon('file-text') %>Generate Draft report</button></form><% } %>
+      <% } %>
+    </section>
     <% if (isHead) { %>
     <section class="card">
       <div class="card-head"><h2><%= o.status === 'Open' ? 'Close observation' : 'Closed' %></h2></div>

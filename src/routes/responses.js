@@ -56,7 +56,7 @@ function stageParam(req, res) {
 router.get('/:stage', (req, res) => {
   const stage = stageParam(req, res);
   if (!stage) return;
-  const list = db.observations.find((o) => access.accountableStage(req.user, o).includes(stage) && access.stageReached(o, stage))
+  const list = db.observations.find((o) => access.accountableStage(req.user, o).includes(stage) && access.stageReached(o, stage) && lib.draftGenerated(o))
     .map((o) => {
       const r = responseOf(o, stage);
       const st = Object.fromEntries(STAGES.map((s) => [s, statusOf(o, s)]));
@@ -72,6 +72,7 @@ function load(req, res) {
   const o = db.observations.get(req.params.id);
   if (!o) { notFound(res); return null; }
   if (!access.accountableStage(req.user, o).includes(stage)) { forbidden(res, `You are not the ${ROLE_TEXT[stage]} for this observation.`); return null; }
+  if (!lib.draftGenerated(o)) { forbidden(res, 'The Draft report for this observation has not been generated yet. Responses open once Internal Audit generates it and sends it to the Finance Head and Plant Head.'); return null; }
   if (!access.stageReached(o, stage)) { forbidden(res, `This opens after the ${PREV_LABEL[stage]} has been submitted.`); return null; }
   return { stage, o, r: responseOf(o, stage) };
 }
@@ -89,7 +90,7 @@ router.get('/:stage/:id', (req, res) => {
   });
   const a = lib.analysisOf(o.pac_id) || {};
   const note = stage === 'direct' ? a.direct_comment : stage === 'supervisory' ? a.supervisory_comment : null;
-  const draft = db.reports.find((x) => x.kind === 'Draft' && (JSON.parse(x.params_json || '{}').observation_ids || []).includes(o.id)).sort((x, y) => y.id - x.id)[0] || null;
+  const draft = lib.draftReportOf(o);
   res.render('responses/form', {
     title: TITLE[stage], heading: TITLE[stage], stage, o, r: r || {}, others, p: pacOf(o), a, note, draft,
     editable, attachments: r ? files.attachmentsOf('response', r.id) : [], canEditList: CAN_EDIT[stage].map((s) => TITLE[s]),
@@ -100,7 +101,7 @@ router.get('/:stage/:id', (req, res) => {
 router.get('/:stage/:id/draft', (req, res) => {
   const ctx = load(req, res);
   if (!ctx) return;
-  const rep = db.reports.find((x) => x.kind === 'Draft' && (JSON.parse(x.params_json || '{}').observation_ids || []).includes(ctx.o.id)).sort((x, y) => y.id - x.id)[0];
+  const rep = lib.draftReportOf(ctx.o);
   if (!rep || !require('fs').existsSync(rep.file_path)) return notFound(res, 'The draft report file is missing.');
   res.download(rep.file_path, rep.file_name);
 });

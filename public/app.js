@@ -4,7 +4,8 @@
   const $$ = (s, el = document) => Array.from(el.querySelectorAll(s));
   const h = (tag, cls, html) => { const e = document.createElement(tag); if (cls) e.className = cls; if (html !== undefined) e.innerHTML = html; return e; };
   const escapeHtml = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-  const ICON = (n) => `<svg class="icon" aria-hidden="true"><use href="/static/icons.svg#i-${n}"/></svg>`;
+  const SPRITE = (document.querySelector('svg.icon use')?.getAttribute('href') || '/static/icons.svg#').split('#')[0];
+  const ICON = (n) => `<svg class="icon" aria-hidden="true"><use href="${SPRITE}#i-${n}"/></svg>`;
 
   // ───────── shell: sidebar + user menu ─────────
   document.addEventListener('click', (e) => {

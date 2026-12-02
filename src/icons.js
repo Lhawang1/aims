@@ -23,6 +23,10 @@ function build() {
   return sprite;
 }
 
-const icon = (name, cls = '') => `<svg class="icon ${cls}" aria-hidden="true" focusable="false"><use href="/static/icons.svg#i-${name}"/></svg>`;
+// The sprite URL carries a version of the icon list, so browsers fetch the new sprite as soon as an icon is added
+// (otherwise a cached sprite from yesterday shows blank icons for the new menu items).
+const VERSION = require('crypto').createHash('sha1').update(NAMES.join(',')).digest('hex').slice(0, 8);
+const SPRITE = `/static/icons.svg?v=${VERSION}`;
+const icon = (name, cls = '') => `<svg class="icon ${cls}" aria-hidden="true" focusable="false"><use href="${SPRITE}#i-${name}"/></svg>`;
 
-module.exports = { build, icon, NAMES };
+module.exports = { build, icon, NAMES, SPRITE };
