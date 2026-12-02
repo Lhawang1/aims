@@ -1,0 +1,22 @@
+<%- include('../partials/top') %>
+<div class="page-head">
+  <div><h1>Edit Final Report</h1><p class="sub"><%= lib.unitName(form.plant_id) %> · <%= lib.fmtDate(form.from) %> to <%= lib.fmtDate(form.to) %> · <%= obs.length %> observation(s)<%= source ? ` · editing ${source.title}` : '' %></p></div>
+  <div class="actions"><a class="back-link" href="/observations">‹ Back to Result and Conclusion</a></div>
+</div>
+<div class="banner blue"><span>Change any section below, then <b>Generate &amp; download</b>. The PDF is saved, emailed to Internal Audit, the Plant Head and the accountable persons, and listed under Generated reports.<%= source ? ' The earlier version is kept.' : '' %></span></div>
+<form method="post" action="/observations/reports" class="sect">
+  <input type="hidden" name="_csrf" value="<%= csrf %>"><input type="hidden" name="kind" value="Final"><input type="hidden" name="confirm" value="1">
+  <input type="hidden" name="plant_id" value="<%= form.plant_id %>"><input type="hidden" name="from" value="<%= form.from %>">
+  <input type="hidden" name="to" value="<%= form.to %>"><input type="hidden" name="latest" value="<%= form.latest || '' %>">
+  <section class="card">
+    <div class="card-head"><h2>Observations in this report</h2><p class="card-sub">In PAC sequence order</p></div>
+    <ol class="sm"><% for (const o of obs) { %><li><a href="/observations/<%= o.id %>"><%= o.ref_no %></a> · <%= o.title %> <span class="muted">(<%= lib.pacStatusLabel(o.pac) %>)</span></li><% } %></ol>
+  </section>
+  <div class="stack">
+    <% for (const [k, label] of sections) { %>
+      <div><label for="text_<%= k %>"><%= label %></label><textarea id="text_<%= k %>" name="text_<%= k %>" rows="<%= Math.min(14, Math.max(4, Math.ceil((text[k] || '').length / 140) + (text[k] || '').split('\n').length)) %>"><%= text[k] || '' %></textarea></div>
+    <% } %>
+  </div>
+  <div class="form-actions"><button class="btn"><%- icon('download') %>Generate &amp; download</button><a class="btn ghost" href="/observations">Cancel</a></div>
+</form>
+<%- include('../partials/bottom') %>

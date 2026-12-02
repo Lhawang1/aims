@@ -16,23 +16,31 @@
   const r = user.role, staff = r === 'AUDIT_HEAD' || r === 'AUDITOR', head = r === 'AUDIT_HEAD';
   const on = (p) => path === p || path.startsWith(p + '/');
   const nav = [];
+  const ph = r === 'PLANT_HEAD';
+  if (ph) {
+    // Plant Heads only give the Plant Head Response and apply for clearance.
+    nav.push({ group: 'PAC', items: [{ href: '/responses/plant_head', label: 'Plant Head Response', icon: 'factory' }] });
+    nav.push({ group: 'Audit clearance', items: [{ href: '/clearance', label: 'My Clearance', icon: 'badge-check' }] });
+  } else {
   nav.push({ group: null, items: [{ href: '/', label: 'Dashboard', icon: 'layout-dashboard' }] });
-  // Menu structure follows the Figma sidebar: Audit, PAC (incl. the three response dashboards and External Audit), Master Entry.
-  if (staff || r === 'PLANT_HEAD') nav.push({ group: 'Audit', items: [
+  if (staff) nav.push({ group: 'Audit', items: [
     { href: '/plans', label: 'Audit Plan', icon: 'calendar-days' },
-    staff && { href: '/notifications', label: 'Notification', icon: 'bell' },
+    { href: '/notifications', label: 'Notification', icon: 'bell' },
   ] });
-  // Observations (and their Draft / Final reports) are visible to everyone, read only; ADMIN sees just that item here.
-  nav.push({ group: 'PAC', items: r === 'ADMIN' ? [{ href: '/observations', label: 'Observations', icon: 'eye' }] : [
+  // PAC flow in order: create → sequence → analysis → the three responses → Audit Head comment → history → result.
+  nav.push({ group: 'PAC', items: [
     staff && { href: '/pacs', label: 'PAC Creation', icon: 'circle-plus' },
-    (staff || r === 'PLANT_HEAD') && { href: '/analysis', label: 'PAC Analysis', icon: 'search' },
-    { href: '/observations', label: 'Observations', icon: 'eye' },
+    staff && { href: '/pacs/sequence', label: 'Generate PAC Sequence', icon: 'list-ordered' },
+    staff && { href: '/analysis', label: 'PAC Analysis', icon: 'search' },
     { href: '/responses/direct', label: 'Direct Response', icon: 'reply' },
     { href: '/responses/supervisory', label: 'Supervisory Response', icon: 'user-check' },
-    { href: '/responses/plant_head', label: 'Plant Response', icon: 'factory' },
+    { href: '/responses/plant_head', label: 'Plant Head Response', icon: 'factory' },
+    head && { href: '/responses/audit_head', label: 'Audit Head Further Comment', icon: 'message-square' },
+    head && { href: '/responses/history', label: 'Response History', icon: 'history' },
+    { href: '/observations', label: 'Result and Conclusion', icon: 'clipboard-check' },
     staff && { href: '/external', label: 'External Audit', icon: 'landmark' },
   ] });
-  // DGPC Structure is visible to everyone; the create/assign screens only to those who can change master data.
+  // DGPC Structure is visible to everyone except Plant Heads; the create/assign screens only to those who can change master data.
   const editor = r === 'ADMIN' || head;
   nav.push({ group: 'DGPC Structure', items: [
     { href: '/master/structure', label: 'Organisation Structure', icon: 'network' },
@@ -50,6 +58,7 @@
     { href: '/emails', label: 'Email Log', icon: 'mail' },
     { href: '/trail', label: 'Audit Trail', icon: 'history' },
   ] });
+  }
   const groups = nav.map((g) => ({ ...g, items: g.items.filter(Boolean) })).filter((g) => g.items.length);
   // Longest matching href wins, so /observations/reports doesn't also light up /observations.
   const best = groups.flatMap((g) => g.items.map((i) => ({ ...i, group: g.group })))
@@ -83,10 +92,11 @@
   <div class="main">
     <header class="topbar">
       <button class="icon-btn menu-btn" type="button" data-toggle="sidebar" aria-label="Open menu" aria-controls="sidebar"><%- icon('menu') %></button>
+<% if (user.role !== 'PLANT_HEAD') { %>
       <form class="topsearch" method="get" action="/search" role="search">
         <%- icon('search') %>
         <input type="search" name="q" placeholder="Search audits, PAC, observations…" aria-label="Search" value="<%= path === '/search' ? (query.q || '') : '' %>">
-      </form>
+      </form><% } else { %><span style="flex:1"></span><% } %>
       <div class="top-right">
         <details class="usermenu">
           <summary>

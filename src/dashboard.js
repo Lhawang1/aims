@@ -48,9 +48,9 @@ function build(user, fy) {
     let stage = 'Draft', progress = 0;
     if (n.status === 'Draft') { stage = 'Draft'; progress = 0; } else if (n.status === 'Completed' || (obs.length && obs.every((o) => o.status === 'Closed' || finalObsIds.has(o.id)) && !pacs.some((p) => ['Issued', 'Analysis'].includes(p.status)))) { stage = 'Issued'; progress = 100; } else if (obs.some((o) => o.status === 'Open')) {
       stage = 'Awaiting response';
-      const steps = { direct: 0, supervisory: 1, plant_head: 2, responded: 3 };
+      const steps = { direct: 0, supervisory: 1, plant_head: 2, audit_head: 3, responded: 4 };
       const open = obs.filter((o) => o.status === 'Open');
-      progress = 70 + Math.round((open.reduce((s, o) => s + steps[o.stage], 0) / (open.length * 3)) * 25);
+      progress = 70 + Math.round((open.reduce((s, o) => s + (steps[o.stage] ?? 0), 0) / (open.length * 4)) * 25);
     } else if (pacs.some((p) => p.status === 'Analysis')) { stage = 'In analysis'; progress = 55; } else { stage = 'Fieldwork'; progress = pacs.length ? 40 : 20; }
     const procs = (n.process_nos || []).map((no) => lib.processByNo(no)?.l2_process || no);
     return { ...n, ref: `AUD-${n.fy}-${lib.pad3(n.id)}`, plant: lib.unitName(n.plant_id), title: procs.length ? `${procs.slice(0, 2).join(', ')}${procs.length > 2 ? ` +${procs.length - 2}` : ''}` : `${lib.unitName(n.plant_id)} audit`,

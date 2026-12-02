@@ -15,11 +15,12 @@ const { flash, requireRole, forbidden, notFound } = require('../middleware');
 const editors = requireRole(...access.OBSERVATION_EDITORS);
 const S = lib.rich.sanitize;
 
+
 function page(req, res, extra = {}) {
-  const list = db.observations.all().sort((a, b) => a.id - b.id).map((o) => ({ ...o, pac: db.pacs.get(o.pac_id) || {} }));
+  const list = db.observations.all().map((o) => ({ ...o, pac: db.pacs.get(o.pac_id) || {} })).sort((a, b) => lib.pacOrder(a.pac, b.pac));
   const generated = db.reports.find((r) => r.kind === 'Draft' || r.kind === 'Final').sort((a, b) => b.id - a.id); // all of them: nothing hidden
   res.render('observations/index', {
-    title: 'Observation(s) Dashboard', list, generated, canEdit: access.canEditObservation(req.user),
+    title: 'Result and Conclusion', list, generated, canEdit: access.canEditObservation(req.user),
     form: extra.form || {}, errors: extra.errors || {}, warning: extra.warning || null, open: extra.open || null,
     created: req.query.report ? db.reports.get(req.query.report) : null,
   });
@@ -50,10 +51,29 @@ router.post('/reports', editors, async (req, res) => {
       : `No observations were found for ${lib.unitName(form.plant_id)} between ${lib.isoDate(form.from)} and ${lib.isoDate(form.to)}. No report was created.`;
     return page(req, res, { form, warning, open: modal });
   }
-  const file = await reports.observationReport(kind, obs, { plant_id: Number(form.plant_id), from: form.from, to: form.to, latest: form.latest });
+  // Final report: open the editor first so the report text can be changed before it is issued.
+  if (kind === 'Final' && req.body.confirm !== '1') return editor(req, res, { form, obs });
+  const rep = await generate(req, kind, form, obs, kind === 'Final' ? textFrom(req.body) : null);
+  res.redirect(`/observations?report=${rep.id}`);
+});
+
+const textFrom = (b) => Object.fromEntries(reports.REPORT_SECTIONS.map(([k]) => [k, String(b[`text_${k}`] ?? '').replace(/\r\n/g, '\n').trim()]));
+
+/** The Final report editor: every text section of the report, pre-filled, editable before generating. */
+function editor(req, res, { form, obs, text = null, source = null }) {
+  const params = { plant_id: Number(form.plant_id), from: form.from, to: form.to, observations: obs, text };
+  res.render('observations/report-edit', {
+    title: 'Edit Final Report', form, obs: obs.map((o) => ({ ...o, pac: db.pacs.get(o.pac_id) || {} })),
+    sections: reports.REPORT_SECTIONS, text: reports.reportText('Final', params), source,
+  });
+}
+
+/** Build the PDF, save it to the DMS folder, email it, and record it. */
+async function generate(req, kind, form, obs, text) {
+  const file = await reports.observationReport(kind, obs, { plant_id: Number(form.plant_id), from: form.from, to: form.to, latest: form.latest, text });
   const rep = db.reports.insert({
     kind, title: `${kind} report · ${lib.unitName(form.plant_id)} · ${form.from} to ${form.to}`,
-    params_json: JSON.stringify({ ...form, observation_ids: obs.map((o) => o.id) }),
+    params_json: JSON.stringify({ ...form, observation_ids: obs.map((o) => o.id), text }),
     file_path: file, file_name: path.basename(file), created_by: req.user.id, created_at: now(),
   });
   const to = new Set(lib.usersByRole('AUDIT_HEAD').map((h) => h.email).filter(Boolean));
@@ -68,8 +88,18 @@ router.post('/reports', editors, async (req, res) => {
     text: `Please find attached the ${kind.toLowerCase()} internal audit report for ${lib.unitName(form.plant_id)} covering ${lib.fmtDate(form.from)} to ${lib.fmtDate(form.to)} (${obs.length} observation(s)).${form.latest ? `\nResponses received up to ${lib.fmtDate(form.latest)} are included.` : ''}\n\nHead, Internal Audit`,
     attachments: [{ filename: rep.file_name, path: file }], relatedType: 'report', relatedId: rep.id, userId: req.user.id,
   });
-  lib.trail(req.user.id, 'report_generated', 'report', rep.id, { kind, observations: obs.length });
-  res.redirect(`/observations?report=${rep.id}`);
+  lib.trail(req.user.id, 'report_generated', 'report', rep.id, { kind, observations: obs.length, edited: Boolean(text) });
+  return rep;
+}
+
+/** Edit an issued Final report: reopens the editor with its saved text; saving makes a new version. */
+router.get('/reports/:id/edit', editors, (req, res) => {
+  const r = db.reports.get(req.params.id);
+  if (!r || r.kind !== 'Final') return notFound(res, 'Only Final reports can be edited.');
+  const pj = JSON.parse(r.params_json || '{}');
+  const obs = (pj.observation_ids || []).map((id) => db.observations.get(id)).filter(Boolean);
+  if (!obs.length) return notFound(res, 'The observations in this report no longer exist.');
+  editor(req, res, { form: { kind: 'Final', plant_id: pj.plant_id, from: pj.from, to: pj.to, latest: pj.latest || '' }, obs, text: pj.text || null, source: r });
 });
 
 router.get('/reports/:id/download', (req, res) => {
@@ -89,7 +119,7 @@ function load(req, res) {
 router.get('/:id', (req, res) => {
   const o = load(req, res);
   if (!o) return;
-  const responses = ['direct', 'supervisory', 'plant_head'].map((stage) => {
+  const responses = ['direct', 'supervisory', 'plant_head', 'audit_head'].map((stage) => {
     const r = db.responses.findOne((x) => x.observation_id === o.id && x.stage === stage);
     return { stage, r, attachments: r ? files.attachmentsOf('response', r.id) : [] };
   });
@@ -114,7 +144,7 @@ router.post('/:id', editors, (req, res) => {
   if (!heading) errs.push('Heading is required.');
   if (errs.length) { errs.forEach((e) => flash(req, 'error', e)); return res.redirect(`/observations/${o.id}`); }
   const patch = { plant_id: plantId, title: heading, updated_at: now() };
-  for (const k of ['introduction', 'scope', 'objective', 'executive_summary', 'coverage_limitation']) patch[k] = S(b[k]);
+  for (const k of ['introduction', 'scope', 'objective', 'executive_summary', 'coverage_limitation', 'conclusion']) patch[k] = S(b[k]);
   db.observations.update(o.id, patch);
   lib.trail(req.user.id, 'observation_updated', 'observation', o.id);
   flash(req, 'success', 'Observation draft saved.');

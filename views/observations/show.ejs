@@ -1,16 +1,17 @@
 <%- include('../partials/top') %>
 <%
   const ro = editable ? '' : 'readonly';
-  const order = ['direct', 'supervisory', 'plant_head', 'responded'];
+  const order = ['direct', 'supervisory', 'plant_head', 'audit_head', 'responded'];
   const at = order.indexOf(o.stage);
   const who = { direct: a.direct_user_id, supervisory: a.supervisory_user_id, plant_head: a.plant_head_user_id };
 %>
 <div class="page-head">
-  <div><h1>Audit Observation Draft</h1><p class="sub"><%= o.ref_no %> · <%= lib.unitName(o.plant_id) %></p></div>
+  <div><h1>Result and Conclusion</h1><p class="sub"><%= o.ref_no %> · <%= lib.unitName(o.plant_id) %></p></div>
   <div class="actions">
-    <% for (const s of myStages) { %><a class="btn" href="/responses/<%= s %>/<%= o.id %>">My <%= lib.STAGE_LABEL[s] %> comment</a><% } %>
+    <% for (const s of myStages.filter((x) => at >= order.indexOf(x))) { %><a class="btn" href="/responses/<%= s %>/<%= o.id %>"><%= s === 'audit_head' ? 'Audit Head Further Comment' : `My ${lib.STAGE_LABEL[s]} response` %></a><% } %>
+    <% if (isHead) { %><a class="btn secondary" href="/responses/history?observation=<%= o.id %>"><%- icon('history') %>Response History</a><% } %>
     <% if (!editable) { %><span class="badge b-gray">View only</span><% } %>
-    <a class="back-link" href="/observations">‹ Back to Observations</a>
+    <a class="back-link" href="/observations">‹ Back to Result and Conclusion</a>
   </div>
 </div>
 
@@ -38,7 +39,7 @@
     </div>
 
     <div class="grid g2">
-      <% for (const [k, label] of [['introduction', 'Introduction'], ['scope', 'Scope'], ['objective', 'Objective'], ['executive_summary', 'Executive Summary'], ['coverage_limitation', 'Coverage and Limitation Acknowledgement']]) { %>
+      <% for (const [k, label] of [['introduction', 'Introduction'], ['scope', 'Scope'], ['objective', 'Objective'], ['executive_summary', 'Executive Summary'], ['coverage_limitation', 'Coverage and Limitation Acknowledgement'], ['conclusion', 'Conclusion']]) { %>
         <div><label for="<%= k %>"><%= label %></label><textarea id="<%= k %>" name="<%= k %>" data-rich <%= ro %>><%- lib.rich.sanitize(o[k]) %></textarea></div>
       <% } %>
     </div>
@@ -48,12 +49,12 @@
 
 <div class="dash-row dash-row-b">
   <section class="card">
-    <div class="card-head"><div><h2>Response routing</h2><p class="card-sub">Direct → Supervisory → Plant Head</p></div></div>
+    <div class="card-head"><div><h2>Response routing</h2><p class="card-sub">Direct → Supervisory → Plant Head → Audit Head</p></div></div>
     <ol class="timeline">
-      <% ['direct', 'supervisory', 'plant_head'].forEach((s, i) => { %>
-        <li class="<%= at > i ? 'done' : at === i ? 'current' : '' %>"><strong><%= lib.STAGE_LABEL[s] %></strong><br><span class="sm muted"><%= lib.userName(who[s]) %></span></li>
+      <% ['direct', 'supervisory', 'plant_head', 'audit_head'].forEach((s, i) => { %>
+        <li class="<%= at > i ? 'done' : at === i ? 'current' : '' %>"><strong><%= lib.STAGE_LABEL[s] %></strong><br><span class="sm muted"><%= s === 'audit_head' ? 'Head, Internal Audit' : lib.userName(who[s]) %></span></li>
       <% }) %>
-      <li class="<%= o.status === 'Closed' ? 'done' : at === 3 ? 'current' : '' %>"><strong>Closed by Internal Audit</strong><% if (o.closed_at) { %><br><span class="sm muted"><%= lib.fmtDate(o.closed_at) %></span><% } %></li>
+      <li class="<%= o.status === 'Closed' ? 'done' : at === 4 ? 'current' : '' %>"><strong>Closed by Internal Audit</strong><% if (o.closed_at) { %><br><span class="sm muted"><%= lib.fmtDate(o.closed_at) %></span><% } %></li>
     </ol>
   </section>
   <section class="card">
@@ -72,7 +73,7 @@
     <section class="card">
       <div class="card-head"><h2><%= o.status === 'Open' ? 'Close observation' : 'Closed' %></h2></div>
       <% if (o.status === 'Open') { %>
-        <% if (o.stage !== 'responded') { %><p class="muted sm">Comments are still pending. You can close it anyway if the matter is resolved.</p><% } %>
+        <% if (o.stage !== 'responded') { %><p class="muted sm">Responses are still pending. You can close it anyway if the matter is resolved.</p><% } %>
         <form method="post" action="/observations/<%= o.id %>/close" class="stack">
           <input type="hidden" name="_csrf" value="<%= csrf %>">
           <div><label for="closure_remarks">Closure remarks</label><textarea id="closure_remarks" name="closure_remarks" required></textarea></div>

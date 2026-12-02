@@ -3,7 +3,7 @@ const path = require('path');
 const express = require('express');
 const cookieSession = require('cookie-session');
 const config = require('./config');
-const { loadUser, csrf, requireLogin } = require('./middleware');
+const { loadUser, csrf, requireLogin, plantHeadGate } = require('./middleware');
 const lib = require('./lib');
 
 const app = express();
@@ -31,6 +31,7 @@ app.use(csrf);
 
 app.use('/', require('./routes/home'));
 app.use(requireLogin);
+app.use(plantHeadGate);
 app.use('/search', require('./routes/search'));
 app.use('/plans', require('./routes/plans'));
 app.use('/notifications', require('./routes/notifications'));

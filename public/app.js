@@ -67,6 +67,41 @@
     el.addEventListener('invalid', check);
   });
 
+  // ───────── Generate PAC Sequence: waterfall reorder (drag, or the up/down arrows) ─────────
+  $$('[data-waterfall]').forEach((list) => {
+    const form = list.closest('form');
+    const dirty = form && $('[data-seq-dirty]', form);
+    const renumber = () => {
+      $$('.wf-item', list).forEach((li, i) => { li.style.setProperty('--i', i); const n = $('[data-wf-no]', li); if (n) n.textContent = String(i + 1); });
+      if (dirty) dirty.hidden = false;
+    };
+    list.addEventListener('click', (e) => {
+      const li = e.target.closest('.wf-item');
+      if (!li) return;
+      if (e.target.closest('[data-wf-up]') && li.previousElementSibling) { li.parentNode.insertBefore(li, li.previousElementSibling); renumber(); e.target.closest('button').focus(); }
+      if (e.target.closest('[data-wf-down]') && li.nextElementSibling) { li.parentNode.insertBefore(li.nextElementSibling, li); renumber(); e.target.closest('button').focus(); }
+    });
+    let dragged = null;
+    list.addEventListener('dragstart', (e) => { dragged = e.target.closest('.wf-item'); if (!dragged) return; dragged.classList.add('dragging'); e.dataTransfer.effectAllowed = 'move'; });
+    list.addEventListener('dragend', () => { if (dragged) dragged.classList.remove('dragging'); $$('.wf-item.over', list).forEach((x) => x.classList.remove('over')); dragged = null; });
+    list.addEventListener('dragover', (e) => {
+      const li = e.target.closest('.wf-item');
+      if (!dragged || !li || li === dragged) return;
+      e.preventDefault();
+      $$('.wf-item.over', list).forEach((x) => x.classList.remove('over'));
+      li.classList.add('over');
+    });
+    list.addEventListener('drop', (e) => {
+      const li = e.target.closest('.wf-item');
+      if (!dragged || !li || li === dragged) return;
+      e.preventDefault();
+      li.classList.remove('over');
+      const after = $$('.wf-item', list).indexOf(dragged) < $$('.wf-item', list).indexOf(li);
+      li.parentNode.insertBefore(dragged, after ? li.nextElementSibling : li);
+      renumber();
+    });
+  });
+
   // ───────── data tables: show N, search, per-column filters, sort, paging ─────────
   function cellValue(row, i) { const c = row.cells[i]; return c ? (c.dataset.value ?? c.textContent.trim()) : ''; }
   function enhanceTable(table) {

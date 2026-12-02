@@ -39,15 +39,15 @@
     </div>
   </section>
   <section class="col">
-    <div class="col-h green"><h2>Risk Analysis and Accountability</h2><small>Plant Head only</small></div>
+    <div class="col-h green"><h2>Risk Analysis and Accountability</h2><small>Audit Head only</small></div>
     <div class="col-b">
-      <% if (!riskEdit) { %><div class="lock-note"><%- icon('key-round') %>Read only. Only the Plant Head can edit this section.</div><% } %>
+      <% if (!riskEdit) { %><div class="lock-note"><%- icon('key-round') %>Read only. Only the Audit Head can do the PAC Analysis.</div><% } %>
       <div class="grid g2">
         <div><label class="<%= riskEdit ? 'req' : '' %>" for="likelihood">Likelihood</label><select id="likelihood" name="likelihood" <%= rd %>><option value="">Select</option><% for (const r of ['High', 'Medium', 'Low']) { %><option <%= a.likelihood === r ? 'selected' : '' %>><%= r %></option><% } %></select></div>
         <div><label class="<%= riskEdit ? 'req' : '' %>" for="impact">Impact</label><select id="impact" name="impact" <%= rd %>><option value="">Select</option><% for (const r of ['High', 'Medium', 'Low']) { %><option <%= a.impact === r ? 'selected' : '' %>><%= r %></option><% } %></select></div>
       </div>
       <div class="risk-box" data-risk="<%= a.risk || '' %>"><span>Risk Rating (from risk matrix)</span><span id="risk-preview" class="badge <%= lib.riskPill(a.risk) %>"><%= a.risk || '—' %></span></div>
-      <div><label for="plant_head_comment">Plant Head Comment</label><textarea id="plant_head_comment" name="plant_head_comment" data-rich <%= rro %>><%- lib.rich.sanitize(a.plant_head_comment) %></textarea></div>
+      <div><label for="plant_head_comment">Audit Head Comment</label><textarea id="plant_head_comment" name="plant_head_comment" data-rich <%= rro %>><%- lib.rich.sanitize(a.plant_head_comment) %></textarea></div>
       <hr>
       <div><label class="<%= riskEdit ? 'req' : '' %>" for="direct_user_id">Direct Accountability</label><%- userSel('direct_user_id', a.direct_user_id) %></div>
       <div><label for="direct_comment">Direct Accountability Comment</label><textarea id="direct_comment" name="direct_comment" data-rich placeholder="Comment for the directly accountable person" <%= rro %>><%- lib.rich.sanitize(a.direct_comment) %></textarea></div>
@@ -60,7 +60,7 @@
 <div class="form-foot">
   <% if (causeEdit || riskEdit) { %><button class="btn" name="action" value="update">Update</button><% } %>
   <button class="btn" name="action" value="send" <%= canSend && !observation ? '' : 'disabled' %>>Send Draft</button>
-  <span class="note"><%= observation ? 'Draft already sent. A PAC can create only one Observation.' : (a.direct_user_id ? `Send Draft creates the Observation and notifies ${lib.userName(a.direct_user_id)}. It can be sent only once.` : 'Send Draft creates the Observation and notifies the Direct Accountability person. It can be sent only once.') %><% if (!observation && missing.length && canSend) { %> Still needed: <%= missing.join(', ') %>.<% } %></span>
+  <span class="note"><%= observation ? 'Draft already sent. A PAC can create only one Observation.' : (a.direct_user_id ? `Send Draft creates the Observation and emails the draft report to ${lib.userName(a.direct_user_id)}. It can be sent only once.` : 'Send Draft creates the Observation and emails the draft report to the Direct Accountability person. It can be sent only once.') %><% if (!observation && missing.length && canSend) { %> Still needed: <%= missing.join(', ') %>.<% } %></span>
   <span class="meta"><%= a.sent_at ? `Draft sent by ${lib.user(a.sent_by)?.name} · ${lib.fmtDateTime(a.sent_at)}` : a.updated_by ? `Last updated by ${lib.user(a.updated_by)?.name} · ${lib.fmtDateTime(a.updated_at)}` : '' %></span>
 </div>
 </form>

@@ -25,7 +25,7 @@ const NOTIFICATION_STATUSES = ['Draft', 'Sent', 'In Progress', 'Completed', 'Can
 const QUARTERS = ['Q1', 'Q2', 'Q3', 'Q4'];
 const QUARTER_MONTHS = { Q1: 'Jul – Sep', Q2: 'Oct – Dec', Q3: 'Jan – Mar', Q4: 'Apr – Jun' };
 const CLEARANCE_PURPOSES = ['Promotion', 'Deputation', 'Transfer', 'Retirement', 'Resignation', 'Study Leave', 'Other'];
-const STAGE_LABEL = { direct: 'Direct Accountability', supervisory: 'Supervisory Accountability', plant_head: 'Plant Head', responded: 'All responses received' };
+const STAGE_LABEL = { direct: 'Direct Accountability', supervisory: 'Supervisory Accountability', plant_head: 'Plant Head', audit_head: 'Audit Head Further Comment', responded: 'All responses received' };
 const ORG_LEVELS = ['dgpc', 'plant', 'department', 'division', 'unit', 'section'];
 const ORG_LABEL = { dgpc: 'DGPC', plant: 'Plant', department: 'Department', division: 'Division', unit: 'Unit', section: 'Section' };
 const ORG_PARENT = { plant: 'dgpc', department: 'plant', division: 'department', unit: 'division', section: 'unit' };
@@ -54,6 +54,11 @@ function numberError(value, label, { min, max, integer = true, required = true }
   if ((min !== undefined && n < min) || (max !== undefined && n > max)) return `${label} must be${range || ' in range'}; "${s}" is out of range.`;
   return null;
 }
+
+/** PAC order everywhere: by audit, then the priority set in Generate PAC Sequence (1 = highest), then PAC ID. */
+const pacOrder = (a, b) => (a.notification_id || 0) - (b.notification_id || 0)
+  || (a.sequence ?? 1e9) - (b.sequence ?? 1e9)
+  || String(a.pac_no || '').localeCompare(String(b.pac_no || ''), undefined, { numeric: true }) || a.id - b.id;
 
 const isEmail = (s) => typeof s === 'string' && /^[^\s@,;]+@[^\s@,;]+\.[^\s@,;]+$/.test(s.trim());
 const splitEmails = (s) => String(s || '').split(/[,;\s]+/).map((x) => x.trim()).filter(Boolean);
@@ -158,12 +163,12 @@ function openAccountabilities(userId) {
 
 /** Human status for a PAC as shown on the PAC Analysis screens. */
 function pacStatusLabel(p) {
-  if (p.status === 'Analysis') return 'Pending Plant Head Analysis';
+  if (p.status === 'Analysis') return 'Pending Audit Head Analysis';
   if (p.status === 'Observation') {
     const o = observationOfPac(p.id);
     if (!o) return 'Observation';
     if (o.status === 'Closed') return 'Closed';
-    return { direct: 'Pending Response Of Direct Accountability', supervisory: 'Pending Response Of Supervisory Accountability', plant_head: 'Pending Response Of Plant Head', responded: 'All Responses Received' }[o.stage];
+    return { direct: 'Pending Response Of Direct Accountability', supervisory: 'Pending Response Of Supervisory Accountability', plant_head: 'Pending Response Of Plant Head', audit_head: 'Pending Audit Head Further Comment', responded: 'Completed' }[o.stage];
   }
   return p.status;
 }
@@ -204,7 +209,7 @@ const initials = (name) => String(name || '').split(/\s+/).map((w) => w[0]).filt
 module.exports = {
   ROLES, AUDIT_STAFF, ROOT_CAUSE_TYPES, RISK3, CLIENT_RESPONSES, DISPOSITIONS, FINDING_TYPES, AUDITING_ORGS, AUDITING_ORG_LABEL,
   EXTERNAL_STATUSES, NOTIFICATION_STATUSES, QUARTERS, QUARTER_MONTHS, CLEARANCE_PURPOSES, STAGE_LABEL, ORG_LEVELS, ORG_LABEL, ORG_PARENT,
-  validateEmpId, numberError, isEmail, splitEmails, weightOf, matrixRisk, riskPill,
+  validateEmpId, numberError, pacOrder, isEmail, splitEmails, weightOf, matrixRisk, riskPill,
   fyOf, fyLabel, fyShort, parseFy, quarterRange, quarterOfDate, trail,
   user, unit, unitName, unitCode, ALL_PLANTS_LABEL, extPlantName, extPlantCode, fullName, userName, plants, units, activeUsers, usersByRole, plantHeadOf, plantOwners, plantOfUnit,
   processByNo, analysisOf, observationOfPac, openAccountabilities, pacStatusLabel,

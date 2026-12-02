@@ -33,31 +33,40 @@ function dashboard(req, res, extra = {}) {
 }
 router.get('/', staff, (req, res) => dashboard(req, res));
 
-// ---- Draft PAC report: the PACs of one plant raised in a date range, as one PDF saved to the DMS ----
-router.post('/reports', staff, async (req, res) => {
-  const form = { plant_id: req.body.plant_id, from: req.body.from, to: req.body.to, include_drafts: req.body.include_drafts ? '1' : '' };
-  const errors = {};
-  if (!form.plant_id) errors.plant_id = 'Choose a plant.';
-  if (!form.from) errors.from = 'Select the from date.';
-  if (!form.to) errors.to = 'Select the to date.';
-  else if (form.from && form.to < form.from) errors.to = 'To Date must be on or after From date.';
-  if (Object.keys(errors).length) return dashboard(req, res, { form, errors, open: 'pac-draft-report' });
-  const list = rows(req.user)
-    .filter((p) => String(p.plant_id) === String(form.plant_id) && lib.inRange(p.created_at, form.from, form.to) && (form.include_drafts || p.status !== 'Draft'))
-    .sort((a, b) => a.id - b.id);
-  if (!list.length) {
-    return dashboard(req, res, { form, open: 'pac-draft-report',
-      warning: `No PACs were found for ${lib.unitName(form.plant_id)} between ${lib.isoDate(form.from)} and ${lib.isoDate(form.to)}${form.include_drafts ? '' : ' (drafts excluded)'}. No report was created.` });
-  }
-  const file = await reports.pacDraftReport(list, { plant_id: Number(form.plant_id), from: form.from, to: form.to });
-  const rep = db.reports.insert({
-    kind: 'PAC Draft', title: `Draft PAC report · ${lib.unitName(form.plant_id)} · ${form.from} to ${form.to}`,
-    params_json: JSON.stringify({ ...form, pac_ids: list.map((p) => p.id) }),
-    file_path: file, file_name: path.basename(file), created_by: req.user.id, created_at: now(),
+// ---- Generate PAC Sequence: arrange an audit's PACs by priority (waterfall, 1 = highest) ----
+function sequenceAudits() {
+  const ids = new Set(db.pacs.find((p) => !p.archived && p.status !== 'Draft' && p.notification_id).map((p) => p.notification_id));
+  return db.notifications.find((n) => ids.has(n.id)).sort((a, b) => b.id - a.id);
+}
+const sequencePacs = (nid) => db.pacs.find((p) => !p.archived && p.status !== 'Draft' && p.notification_id === nid).sort(lib.pacOrder);
+
+router.get('/sequence', staff, (req, res) => {
+  const audits = sequenceAudits();
+  const n = audits.find((x) => x.id === Number(req.query.n)) || audits[0] || null;
+  res.render('pacs/sequence', {
+    title: 'Generate PAC Sequence', audits, n, list: n ? sequencePacs(n.id).map((p) => ({ ...p, a: lib.analysisOf(p.id) || {}, label: lib.pacStatusLabel(p) })) : [],
+    auditLabel: (x) => `AUD-${x.fy}-${lib.pad3(x.id)} · ${lib.unitName(x.plant_id)} · ${lib.fmtDate(x.start_date)} to ${lib.fmtDate(x.end_date)}`,
   });
-  lib.trail(req.user.id, 'report_generated', 'report', rep.id, { kind: 'PAC Draft', pacs: list.length });
-  res.redirect(`/pacs?report=${rep.id}`);
 });
+
+router.post('/sequence', staff, (req, res) => {
+  const nid = Number(req.body.n);
+  const pacs = sequencePacs(nid);
+  const order = lib.asArray(req.body.order).map(Number);
+  const known = new Set(pacs.map((p) => p.id));
+  if (!pacs.length || order.length !== pacs.length || new Set(order).size !== order.length || order.some((id) => !known.has(id))) {
+    flash(req, 'error', 'The PAC list changed while you were arranging it. Reload the page and try again.');
+    return res.redirect(`/pacs/sequence?n=${nid}`);
+  }
+  order.forEach((id, i) => db.pacs.update(id, { sequence: i + 1, sequenced_by: req.user.id, sequenced_at: now() }));
+  lib.trail(req.user.id, 'pac_sequence_saved', 'notification', nid, { order: order.map((id) => db.pacs.get(id)?.pac_no) });
+  flash(req, 'success', `PAC sequence saved: ${order.length} PAC(s) in priority order.`);
+  res.redirect(`/pacs/sequence?n=${nid}`);
+});
+
+// ---- Draft PAC report: the PACs of one plant raised in a date range, as one PDF saved to the DMS ----
+// Draft PAC reports are no longer generated here: the draft report is emailed from PAC Analysis (Send Draft),
+// and Draft / Final reports are made in Result and Conclusion. Old files stay downloadable.
 router.get('/reports/:id/download', staff, (req, res) => {
   const r = db.reports.get(req.params.id);
   if (!r || r.kind !== 'PAC Draft' || !fs.existsSync(r.file_path)) return notFound(res, 'The report file is missing from the DMS folder.');

@@ -7,7 +7,7 @@ const NAMES = [
   'layout-dashboard', 'calendar-days', 'bell', 'circle-plus', 'search', 'eye', 'file-text', 'reply', 'user-check',
   'factory', 'landmark', 'clipboard-list', 'network', 'workflow', 'users', 'badge-check', 'shield-check', 'mail',
   'history', 'menu', 'log-out', 'key-round', 'chevron-down', 'upload', 'download', 'paperclip', 'plus', 'arrow-right',
-  'user-plus', 'user-cog', 'building-2',
+  'user-plus', 'user-cog', 'building-2', 'list-ordered', 'message-square', 'clipboard-check', 'arrow-up', 'arrow-down', 'grip-vertical', 'lock',
 ];
 const dir = path.join(path.dirname(require.resolve('lucide-static/package.json')), 'icons');
 

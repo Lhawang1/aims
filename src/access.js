@@ -31,6 +31,7 @@ function accountableStage(u, obs) {
   if (a.direct_user_id === u.id) s.push('direct');
   if (a.supervisory_user_id === u.id) s.push('supervisory');
   if (a.plant_head_user_id === u.id) s.push('plant_head');
+  if (u.role === 'AUDIT_HEAD') s.push('audit_head');
   return s;
 }
 
@@ -39,8 +40,8 @@ function canViewObservation(u, obs) {
   return Boolean(u && obs);
 }
 
-/** Who may edit an observation draft and generate Draft / Final reports: Internal Audit and Plant Heads. */
-const OBSERVATION_EDITORS = ['AUDIT_HEAD', 'AUDITOR', 'PLANT_HEAD'];
+/** Who may edit Result and Conclusion and generate / edit Draft and Final reports: Internal Audit. */
+const OBSERVATION_EDITORS = ['AUDIT_HEAD', 'AUDITOR'];
 const canEditObservation = (u) => OBSERVATION_EDITORS.includes(u?.role);
 
 function canViewExternal(u, e) {
@@ -61,7 +62,7 @@ function canAccessEntity(u, type, id) {
 }
 
 /** Which stage order is reached. */
-const STAGES = ['direct', 'supervisory', 'plant_head', 'responded'];
+const STAGES = ['direct', 'supervisory', 'plant_head', 'audit_head', 'responded'];
 const stageReached = (obs, stage) => STAGES.indexOf(obs.stage) >= STAGES.indexOf(stage);
 
 module.exports = { isStaff, isPlantHeadFor, canViewPac, canViewObservation, canEditObservation, OBSERVATION_EDITORS, canViewExternal, canAccessEntity, accountableStage, STAGES, stageReached };

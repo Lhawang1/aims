@@ -362,6 +362,44 @@ function nextRefNo(kind, plantId) {
  *           responses: [{ label, text }], annexures: [{ id, name }], columns }]
  * params: { plant_id, from, to, latest, ref_no, observations (source of report-level introduction/scope text) }.
  */
+/** The editable text sections of a Draft / Final report: saved edits first, then the observations' own text, then the DGPC standard wording. */
+const REPORT_SECTIONS = [
+  ['introduction', 'Introduction'], ['objectives', 'Objectives'], ['scope', 'Scope'], ['executive_summary', 'Executive Summary'],
+  ['coverage', 'Coverage and limitations of the review'], ['scope_limitations', 'Scope Limitations'], ['conclusion', 'Conclusion'],
+];
+function reportText(kind, params) {
+  const plant = lib.unitName(params.plant_id) || 'All plants';
+  const today = new Date();
+  const period = `${monthYear(params.from)} to ${monthYear(params.to)}`;
+  const src = params.observations || [];
+  const base = {
+    introduction: firstText(src, 'introduction') ||
+      `As part of the Annual Internal Audit plan ${today.getFullYear()}, the Internal Audit Unit conducted an audit of ${plant} for the period between ${period}. This report records the results of the internal audit findings and recommendations, looking at possible ways in which the controls and operations could be improved to address the identified weaknesses in control and increase the adequacy, efficiency, and effectiveness of controls. The matters raised in this report are only those that have come to our attention arising from our audit that we believe need to be brought to your attention. It is not a comprehensive record of all the matters arising, and we cannot be held responsible for reporting all risks and all internal control weaknesses. The maintenance of effective control measures remains the responsibility of management and not that of Internal Audit.`,
+    objectives: firstText(src, 'objective') || [
+      'The objectives of the audit were to:',
+      '• Review the reliability and integrity of financial and operating information and the means used to identify, measure, classify, and report such information.',
+      '• Review the systems established to ensure compliance with policies, plans, procedures, laws, and regulations that could have a significant impact on operations and report whether the organization complies.',
+      '• Review the means of safeguarding assets and, as appropriate, verify the existence of such assets.',
+      '• Review and appraise the economy and efficiency with which resources and assets are acquired, employed, and protected.',
+      '• Review operations or programs to ascertain whether results are consistent with established objectives and goals and whether the operations or programs are being carried out as planned.',
+      '• Monitor and evaluate the effectiveness of the organization\'s risk management system.',
+    ].join('\n'),
+    scope: firstText(src, 'scope') || [
+      `All transactions effected during the period ${period}. Where applicable, data pertaining to earlier and later periods were used to establish and corroborate trends and control gaps.`,
+      'It includes:', '• Human Resource Management', '• Procurement (Works, Goods, and Services)', '• Finance and Accounts',
+      '• Compliance with Policies, Procedures, and Contracts', '• Project execution and implementations',
+    ].join('\n'),
+    executive_summary: firstText(src, 'executive_summary'),
+    coverage: firstText(src, 'coverage_limitation') ||
+      `This report is primarily based on data analysis and testing of transactions effected during the period ${period}. However, where applicable, we have also used data pertaining to earlier and later periods to establish and corroborate trends and control gaps.`,
+    scope_limitations: 'The identification of the issues in the report is mainly based on the review of records, sample verification of documents/ transactions, and physical observation of the events. As the basis of sample selection is purely judgmental in view of the time available, the outcome of the analysis may not be exhaustive and represent all possibilities, though the audit team applied care and skill expected of a reasonable, prudent, and competent internal auditor to cover the major eventualities. Therefore, it needs to be recognized that Internal Audit Activity coverage cannot guarantee to detect all errors, systems, or control weaknesses, or indeed identify all the opportunities for improvements in management arrangements that might exist. Accordingly, only reasonable and not absolute assurance is provided.',
+    conclusion: firstText(src, 'conclusion') || 'In conclusion, the audit was conducted in accordance with the applicable auditing standards and covered key operational, financial, and compliance areas of the entity. The implementation of the recommendations provided in this report will enhance control mechanisms, improve efficiency, and support better governance. Management\'s timely attention to these matters will be essential in ensuring continuous improvement and sustained compliance.',
+  };
+  const edited = params.text || {};
+  for (const [k] of REPORT_SECTIONS) if (typeof edited[k] === 'string' && edited[k].trim()) base[k] = edited[k].trim();
+  return base;
+}
+
 function auditReport(kind, items, params, fileName) {
   const final = kind === 'Final';
   const docName = final ? 'Final Internal Audit Report' : 'Draft Internal Audit Report';
@@ -378,6 +416,7 @@ function auditReport(kind, items, params, fileName) {
   const seen = new Set();
   items.forEach((it) => (it.annexures || []).forEach((a) => { if (!seen.has(a.id)) { seen.add(a.id); annex.push(a); } }));
 
+  const text = reportText(kind, params);
   return pdfTo(file, (doc) => {
     reportFonts(doc);
     const LL = 136, LW = 570;
@@ -420,24 +459,10 @@ function auditReport(kind, items, params, fileName) {
     // 3. Introduction, objectives, scope
     doc.addPage(LANDSCAPE);
     doc.y = 50;
-    prose(doc, 'Introduction', firstText(src, 'introduction') ||
-      `As part of the Annual Internal Audit plan ${today.getFullYear()}, the Internal Audit Unit conducted an audit of ${plant} for the period between ${period}. This report records the results of the internal audit findings and recommendations, looking at possible ways in which the controls and operations could be improved to address the identified weaknesses in control and increase the adequacy, efficiency, and effectiveness of controls. The matters raised in this report are only those that have come to our attention arising from our audit that we believe need to be brought to your attention. It is not a comprehensive record of all the matters arising, and we cannot be held responsible for reporting all risks and all internal control weaknesses. The maintenance of effective control measures remains the responsibility of management and not that of Internal Audit.`);
-    prose(doc, 'Objectives', firstText(src, 'objective') || [
-      'The objectives of the audit were to:',
-      '• Review the reliability and integrity of financial and operating information and the means used to identify, measure, classify, and report such information.',
-      '• Review the systems established to ensure compliance with policies, plans, procedures, laws, and regulations that could have a significant impact on operations and report whether the organization complies.',
-      '• Review the means of safeguarding assets and, as appropriate, verify the existence of such assets.',
-      '• Review and appraise the economy and efficiency with which resources and assets are acquired, employed, and protected.',
-      '• Review operations or programs to ascertain whether results are consistent with established objectives and goals and whether the operations or programs are being carried out as planned.',
-      '• Monitor and evaluate the effectiveness of the organization\'s risk management system.',
-    ].join('\n'));
-    prose(doc, 'Scope', firstText(src, 'scope') || [
-      `All transactions effected during the period ${period}. Where applicable, data pertaining to earlier and later periods were used to establish and corroborate trends and control gaps.`,
-      'It includes:', '• Human Resource Management', '• Procurement (Works, Goods, and Services)', '• Finance and Accounts',
-      '• Compliance with Policies, Procedures, and Contracts', '• Project execution and implementations',
-    ].join('\n'));
-    const summary = firstText(src, 'executive_summary');
-    if (summary) prose(doc, 'Executive Summary', summary);
+    prose(doc, 'Introduction', text.introduction);
+    prose(doc, 'Objectives', text.objectives);
+    prose(doc, 'Scope', text.scope);
+    if (text.executive_summary) prose(doc, 'Executive Summary', text.executive_summary);
 
     // 4. Risk legend
     doc.addPage(LANDSCAPE);
@@ -458,10 +483,9 @@ function auditReport(kind, items, params, fileName) {
     // 6. Coverage, limitations and conclusion
     doc.addPage(LANDSCAPE);
     doc.y = 50;
-    prose(doc, 'Coverage and limitations of the review', firstText(src, 'coverage_limitation') ||
-      `This report is primarily based on data analysis and testing of transactions effected during the period ${period}. However, where applicable, we have also used data pertaining to earlier and later periods to establish and corroborate trends and control gaps.`);
-    prose(doc, 'Scope Limitations', 'The identification of the issues in the report is mainly based on the review of records, sample verification of documents/ transactions, and physical observation of the events. As the basis of sample selection is purely judgmental in view of the time available, the outcome of the analysis may not be exhaustive and represent all possibilities, though the audit team applied care and skill expected of a reasonable, prudent, and competent internal auditor to cover the major eventualities. Therefore, it needs to be recognized that Internal Audit Activity coverage cannot guarantee to detect all errors, systems, or control weaknesses, or indeed identify all the opportunities for improvements in management arrangements that might exist. Accordingly, only reasonable and not absolute assurance is provided.');
-    prose(doc, 'Conclusion', 'In conclusion, the audit was conducted in accordance with the applicable auditing standards and covered key operational, financial, and compliance areas of the entity. The implementation of the recommendations provided in this report will enhance control mechanisms, improve efficiency, and support better governance. Management\'s timely attention to these matters will be essential in ensuring continuous improvement and sustained compliance.');
+    prose(doc, 'Coverage and limitations of the review', text.coverage);
+    prose(doc, 'Scope Limitations', text.scope_limitations);
+    prose(doc, 'Conclusion', text.conclusion);
 
     // 7. Annexure: every file attached to the included PACs and observations
     doc.addPage(LANDSCAPE);
@@ -498,6 +522,7 @@ const stampNow = () => new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-
 
 function observationReport(kind, observations, params) {
   const files = require('./files');
+  observations = [...observations].sort((x, y) => lib.pacOrder(db.pacs.get(x.pac_id) || {}, db.pacs.get(y.pac_id) || {}));
   const plantLabel = params.plant_id ? lib.unitName(params.plant_id) : 'All plants';
   const items = observations.map((o) => {
     const pac = db.pacs.get(o.pac_id) || {};
@@ -508,6 +533,8 @@ function observationReport(kind, observations, params) {
       if (r) responses.push({ label: `${lib.STAGE_LABEL[stage]}: ${person(r.user_id)}`, text: T(r.comment) });
       else if (kind === 'Final') responses.push({ label: lib.STAGE_LABEL[stage], text: 'Not yet received' });
     }
+    const ah = kind === 'Final' && db.responses.findOne((x) => x.observation_id === o.id && x.stage === 'audit_head' && x.submitted_at);
+    if (ah) responses.push({ label: `Audit Head Further Comment: ${person(ah.user_id)}`, text: T(ah.comment) });
     const it = {
       title: `${o.title} (OB ID:${o.ref_no})`, condition: T(pac.condition_text), criteria: T(pac.criteria_text),
       rootCause: a.root_cause_type, risk: a.risk, implication: T(a.implication || pac.effect_text),
@@ -540,4 +567,4 @@ function pacDraftReport(pacs, params) {
   return auditReport('PAC Draft', items, { ...params, observations: obs, ref_no: nextRefNo('PAC Draft', params.plant_id) }, `PAC-Draft-Report_${plantLabel}_${stampNow()}.pdf`);
 }
 
-module.exports = { engagementLetter, observationReport, pacDraftReport, followupReport, clearanceCertificate };
+module.exports = { REPORT_SECTIONS, reportText, engagementLetter, observationReport, pacDraftReport, followupReport, clearanceCertificate };

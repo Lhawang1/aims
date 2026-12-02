@@ -1,0 +1,37 @@
+<%- include('../partials/top') %>
+<div class="page-head">
+  <div><h1>Generate PAC Sequence</h1><p class="sub">Arrange the PACs of an audit by priority. #1 is handled first; PAC Analysis, the responses and the reports follow this order.</p></div>
+  <% if (audits.length) { %>
+  <div class="actions"><form method="get" action="/pacs/sequence"><label class="sr-only" for="seq-n">Audit</label>
+    <select id="seq-n" name="n" data-autosubmit><% for (const x of audits) { %><option value="<%= x.id %>" <%= n && n.id === x.id ? 'selected' : '' %>><%= auditLabel(x) %></option><% } %></select></form></div>
+  <% } %>
+</div>
+
+<% if (!n) { %>
+  <div class="card"><p class="muted">No audit has issued PACs yet. PACs appear here once they are issued from PAC Creation.</p></div>
+<% } else { %>
+<form method="post" action="/pacs/sequence" class="card">
+  <input type="hidden" name="_csrf" value="<%= csrf %>"><input type="hidden" name="n" value="<%= n.id %>">
+  <div class="card-head"><div><h2><%= auditLabel(n) %></h2><p class="card-sub">Drag a PAC, or use the arrows, to change its priority. Then save.</p></div>
+    <div class="actions"><button class="btn" data-seq-save><%- icon('list-ordered') %>Save sequence</button></div></div>
+  <ol class="waterfall" data-waterfall>
+    <% list.forEach((p, i) => { %>
+    <li class="wf-item" draggable="true" style="--i:<%= i %>">
+      <input type="hidden" name="order" value="<%= p.id %>">
+      <span class="wf-grip" aria-hidden="true"><%- icon('grip-vertical') %></span>
+      <span class="wf-no" data-wf-no><%= i + 1 %></span>
+      <span class="wf-body">
+        <b><%= p.pac_no %></b> · <%= p.title %>
+        <span class="wf-meta"><span class="badge b-info"><%= p.label %></span><% if (p.a.risk || p.risk_rating) { %> <span class="badge <%= lib.riskPill(p.a.risk || p.risk_rating) %>"><%= p.a.risk || p.risk_rating %> risk</span><% } %><% if (p.sequenced_at) { %> <span class="muted sm">order set by <%= lib.userName(p.sequenced_by) %> · <%= lib.fmtDate(p.sequenced_at) %></span><% } %></span>
+      </span>
+      <span class="wf-move">
+        <button type="button" class="icon-btn" data-wf-up aria-label="Move <%= p.pac_no %> up"><%- icon('arrow-up') %></button>
+        <button type="button" class="icon-btn" data-wf-down aria-label="Move <%= p.pac_no %> down"><%- icon('arrow-down') %></button>
+      </span>
+    </li>
+    <% }) %>
+  </ol>
+  <p class="muted sm" data-seq-dirty hidden>Order changed. Click <b>Save sequence</b> to keep it.</p>
+</form>
+<% } %>
+<%- include('../partials/bottom') %>

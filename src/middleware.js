@@ -42,8 +42,9 @@ function navCounts(u) {
     });
     if (n) c[`/responses/${stage}`] = n;
   }
-  if (u.role === 'PLANT_HEAD') {
-    c['/analysis'] = db.pacs.count((p) => p.status === 'Analysis' && !p.archived && u.plant_id === p.plant_id && !lib.analysisOf(p.id)?.likelihood);
+  if (u.role === 'AUDIT_HEAD') {
+    c['/analysis'] = db.pacs.count((p) => p.status === 'Analysis' && !p.archived);
+    c['/responses/audit_head'] = db.observations.count((o) => o.status === 'Open' && o.stage === 'audit_head');
   }
   return c;
 }
@@ -69,6 +70,19 @@ function requireLogin(req, res, next) {
   next();
 }
 
+/**
+ * Plant Heads only give the Plant Head Response and apply for their own clearance; every other page is refused.
+ * (Files attached to the observations they respond to stay reachable through /attachments, which checks access itself.)
+ */
+const PLANT_HEAD_PATHS = ['/responses/plant_head', '/clearance', '/attachments', '/account', '/logout'];
+function plantHeadGate(req, res, next) {
+  if (req.user?.role !== 'PLANT_HEAD') return next();
+  const p = req.path;
+  const ok = PLANT_HEAD_PATHS.some((x) => p === x || p.startsWith(`${x}/`)) && !p.startsWith('/clearance/admin');
+  if (ok) return next();
+  forbidden(res, 'Plant Heads can only give the Plant Head Response and apply for audit clearance.');
+}
+
 const requireRole = (...roles) => (req, res, next) => {
   if (req.user && roles.includes(req.user.role)) return next();
   forbidden(res);
@@ -84,4 +98,4 @@ function notFound(res, message = 'The record you are looking for does not exist.
 const isStaff = (u) => u && lib.AUDIT_STAFF.includes(u.role);
 const isHead = (u) => u && u.role === 'AUDIT_HEAD';
 
-module.exports = { loadUser, flash, csrf, requireLogin, requireRole, forbidden, notFound, isStaff, isHead };
+module.exports = { loadUser, flash, csrf, requireLogin, plantHeadGate, requireRole, forbidden, notFound, isStaff, isHead };

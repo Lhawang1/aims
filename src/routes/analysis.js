@@ -8,20 +8,23 @@ const mailer = require('../mailer');
 const access = require('../access');
 const files = require('../files');
 const exporter = require('../exporter');
+const reports = require('../reports');
+const path = require('path');
 const { flash, forbidden, notFound } = require('../middleware');
 
 const S = lib.rich.sanitize;
-const canSeeList = (u) => access.isStaff(u) || u.role === 'PLANT_HEAD';
+// Audit staff see PAC Analysis; only the Audit Head fills it in and sends the draft.
+const canSeeList = (u) => access.isStaff(u);
 
 function listFor(u) {
-  return db.pacs.find((p) => ['Analysis', 'Observation'].includes(p.status) && !p.archived && (access.isStaff(u) || access.isPlantHeadFor(u, p.plant_id)))
-    .map((p) => ({ ...p, a: lib.analysisOf(p.id) || {}, label: lib.pacStatusLabel(p) }))
-    .sort((a, b) => String(a.pac_no).localeCompare(String(b.pac_no), undefined, { numeric: true }));
+  return db.pacs.find((p) => ['Analysis', 'Observation'].includes(p.status) && !p.archived && access.isStaff(u))
+    .sort(lib.pacOrder)
+    .map((p) => ({ ...p, a: lib.analysisOf(p.id) || {}, label: lib.pacStatusLabel(p) }));
 }
 
 router.get('/', (req, res) => {
   if (!canSeeList(req.user)) return forbidden(res);
-  res.render('analysis/index', { title: 'PAC Analysis Dashboard', list: listFor(req.user), plantName: req.user.role === 'PLANT_HEAD' ? lib.unitName(req.user.plant_id) : null });
+  res.render('analysis/index', { title: 'PAC Analysis Dashboard', list: listFor(req.user), plantName: null });
 });
 
 router.get('/export', async (req, res) => {
@@ -37,16 +40,16 @@ function load(req, res) {
   const p = db.pacs.get(req.params.id);
   if (!p || p.archived) { notFound(res); return null; }
   if (!['Analysis', 'Observation'].includes(p.status)) { notFound(res, 'This PAC is not in PAC Analysis.'); return null; }
-  if (!access.canViewPac(req.user, p)) { forbidden(res); return null; }
+  if (!access.isStaff(req.user)) { forbidden(res); return null; }
   return { p, a: lib.analysisOf(p.id) };
 }
 function perms(u, p) {
-  const open = p.status === 'Analysis';
-  const ph = access.isPlantHeadFor(u, p.plant_id);
-  return { causeEdit: open && (access.isStaff(u) || ph), riskEdit: open && ph, canSend: open && (access.isStaff(u) || ph) };
+  const can = p.status === 'Analysis' && u.role === 'AUDIT_HEAD';
+  return { causeEdit: can, riskEdit: can, canSend: can };
 }
-function missing(a) {
+function missing(a, p) {
   const m = [];
+  if (p && !lib.plantHeadOf(p.plant_id)) m.push('a Plant Head for this plant (set in DGPC Structure)');
   if (!a.root_cause_type) m.push('Root Cause Type');
   if (lib.rich.isEmpty(a.implication)) m.push('Implication');
   if (!a.likelihood) m.push('Likelihood');
@@ -61,7 +64,7 @@ router.get('/:id', (req, res) => {
   if (!r) return;
   const plantUsers = lib.activeUsers().filter((u) => u.plant_id === r.p.plant_id);
   res.render('analysis/form', {
-    title: 'PAC Analysis Details', p: r.p, a: r.a, ...perms(req.user, r.p), missing: missing(r.a),
+    title: 'PAC Analysis Details', p: r.p, a: r.a, ...perms(req.user, r.p), missing: missing(r.a, r.p),
     plantUsers: plantUsers.length ? plantUsers : lib.activeUsers(), notification: r.p.notification_id ? db.notifications.get(r.p.notification_id) : null,
     observation: lib.observationOfPac(r.p.id), label: lib.pacStatusLabel(r.p), attachments: files.attachmentsOf('pac', r.p.id),
   });
@@ -84,12 +87,12 @@ function save(req, p, a) {
     if (d && d === s) errors.push('Direct and Supervisory Accountability must be different people.');
     Object.assign(patch, { likelihood: L, impact: I, risk: lib.matrixRisk(L, I), plant_head_comment: S(b.plant_head_comment),
       direct_user_id: d, direct_comment: S(b.direct_comment), supervisory_user_id: s, supervisory_comment: S(b.supervisory_comment),
-      plant_head_user_id: a.plant_head_user_id || req.user.id });
+      plant_head_user_id: lib.plantHeadOf(p.plant_id)?.id || a.plant_head_user_id || null });
   }
   return { patch, errors };
 }
 
-router.post('/:id', (req, res) => {
+router.post('/:id', async (req, res) => {
   const r = load(req, res);
   if (!r) return;
   const { p, a } = r;
@@ -101,9 +104,9 @@ router.post('/:id', (req, res) => {
   lib.trail(req.user.id, 'pac_analysis_updated', 'pac', p.id);
 
   if (req.body.action !== 'send') { flash(req, 'success', 'Analysis updated.'); return res.redirect(`/analysis/${p.id}`); }
-  // Send Draft: creates the Observation (only once) and notifies the Direct Accountability person.
+  // Send Draft: creates the Observation (only once), builds its draft report PDF and emails it to the Direct Accountability person.
   if (!pm.canSend) return forbidden(res);
-  const m = missing(merged);
+  const m = missing(merged, p);
   if (m.length) { flash(req, 'error', `Complete these before Send Draft: ${m.join(', ')}.`); return res.redirect(`/analysis/${p.id}`); }
   if (lib.observationOfPac(p.id)) { flash(req, 'error', 'Draft already sent. A PAC can create only one Observation.'); return res.redirect(`/analysis/${p.id}`); }
   const o = db.observations.insert({
@@ -111,16 +114,25 @@ router.post('/:id', (req, res) => {
     introduction: null, scope: null, objective: null, executive_summary: null, coverage_limitation: null,
     stage: 'direct', status: 'Open', closure_remarks: null, closed_at: null, created_by: req.user.id, created_at: now(), updated_at: now(),
   });
-  db.pac_analysis.update(a.id, { sent_by: req.user.id, sent_at: now() });
+  db.pac_analysis.update(a.id, { sent_by: req.user.id, sent_at: now(), plant_head_user_id: lib.plantHeadOf(p.plant_id)?.id || merged.plant_head_user_id });
   db.pacs.update(p.id, { status: 'Observation', updated_at: now() });
   lib.trail(req.user.id, 'observation_created', 'observation', o.id, { pac_id: p.id });
   const direct = lib.user(merged.direct_user_id);
-  mailer.queue({
-    to: direct?.email, subject: `Audit observation ${o.ref_no}: your comment is required`,
-    text: `Dear ${direct?.name},\n\nYou are the Direct Responsible person for audit observation ${o.ref_no} "${o.title}" (${lib.unitName(o.plant_id)}).${lib.rich.isEmpty(merged.direct_comment) ? '' : `\n\nPlant Head's note: ${lib.rich.toText(merged.direct_comment)}`}\n\nPlease give your comment in AIMS: ${config.appUrl}/responses/direct/${o.id}`,
-    relatedType: 'observation', relatedId: o.id, userId: req.user.id,
+  const today = new Date().toISOString().slice(0, 10);
+  const from = String(p.created_at || today).slice(0, 10);
+  const file = await reports.observationReport('Draft', [o], { plant_id: o.plant_id, from, to: today });
+  const rep = db.reports.insert({
+    kind: 'Draft', title: `Draft report · ${o.ref_no} · ${lib.unitName(o.plant_id)}`,
+    params_json: JSON.stringify({ kind: 'Draft', plant_id: o.plant_id, from, to: today, observation_ids: [o.id], auto: true }),
+    file_path: file, file_name: path.basename(file), created_by: req.user.id, created_at: now(),
   });
-  flash(req, 'success', `Observation ${o.ref_no} created and sent to ${lib.userName(merged.direct_user_id)}.`);
+  mailer.queue({
+    to: direct?.email, subject: `Draft Internal Audit Report ${o.ref_no}: your response is required`,
+    text: `Dear ${direct?.name},\n\nPlease find attached the draft internal audit report for observation ${o.ref_no} "${o.title}" (${lib.unitName(o.plant_id)}). You are named as the Direct Accountability person.${lib.rich.isEmpty(merged.direct_comment) ? '' : `\n\nAudit Head's note: ${lib.rich.toText(merged.direct_comment)}`}\n\nPlease give your Direct Response in AIMS: ${config.appUrl}/responses/direct/${o.id}\nOnce submitted, your response cannot be edited.\n\nHead, Internal Audit`,
+    attachments: [{ filename: rep.file_name, path: file }], relatedType: 'observation', relatedId: o.id, userId: req.user.id,
+  });
+  lib.trail(req.user.id, 'report_generated', 'report', rep.id, { kind: 'Draft', observations: 1, auto: true });
+  flash(req, 'success', `Observation ${o.ref_no} created. The draft report was emailed to ${lib.userName(merged.direct_user_id)}.`);
   res.redirect(`/analysis/${p.id}`);
 });
 
