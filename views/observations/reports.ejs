@@ -4,8 +4,8 @@
 <div class="split">
   <section class="card">
     <div class="card-head"><h2>Generated reports</h2></div>
-    <div class="table-wrap"><table>
-      <thead><tr><th>Type</th><th>Report</th><th>Generated</th><th>By</th><th></th></tr></thead>
+    <div class="table-wrap"><table data-table data-noun="reports">
+      <thead><tr><th data-filter="select">Type</th><th>Report</th><th>Generated</th><th>By</th><th data-filter="none" data-sort="none"></th></tr></thead>
       <tbody>
       <% if (!list.length) { %><tr><td colspan="5" class="empty">No reports yet.</td></tr><% } %>
       <% for (const r of list) { %>

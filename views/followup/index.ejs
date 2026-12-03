@@ -1,0 +1,65 @@
+<%- include('../partials/top') %>
+<div class="page-head">
+  <div><h1>Pending Observation Dashboard</h1>
+    <p class="sub">Every external audit para still standing and every internal audit observation still open<%= n ? ` · Engagement ${lib.engagementLabel(n)} (with ${lib.unitCode(n.plant_id)} external paras)` : '' %></p></div>
+  <div class="actions"><button class="btn" type="button" data-modal-open="fu-report"><%- icon('file-text') %>Generate Follow-up Report</button></div>
+</div>
+<% if (report) { %><div class="banner"><span><b>Follow-up report generated</b>: <%= report.title %>.</span><a class="end" href="/followup/reports/<%= report.id %>/download">Download Excel</a></div><% } %>
+
+<section class="kpis" aria-label="Pending totals">
+  <div class="kpi"><span class="kpi-l">Total pending</span><span class="kpi-n"><%= String(items.length).padStart(2, '0') %></span></div>
+  <div class="kpi"><span class="kpi-l">Internal audit (open)</span><span class="kpi-n"><%= String(counts.internal).padStart(2, '0') %></span></div>
+  <div class="kpi"><span class="kpi-l">External audit (para stands / pending)</span><span class="kpi-n"><%= String(counts.external).padStart(2, '0') %></span></div>
+  <div class="kpi"><span class="kpi-l">Pending over 90 days</span><span class="kpi-n"><%= String(counts.over90).padStart(2, '0') %></span></div>
+</section>
+
+<div class="table-wrap"><table data-table data-noun="entries" data-row-details data-export-name="Pending Observations">
+  <thead><tr>
+    <th data-filter="select">Type</th><th>ID / Ref No</th><th data-filter="select">Engagement Reference</th><th data-filter="select">Plant</th>
+    <th data-placeholder="Search observation">Observation(s)</th><th data-filter="select">Auditing Organization</th><th data-filter="select">Year</th>
+    <th data-filter="select">Status</th><th data-extra data-filter="select">Risk</th><th data-extra data-filter="date">Raised On</th><th class="num" data-default-sort="desc">Days Pending</th>
+  </tr></thead>
+  <tbody>
+  <% if (!items.length) { %><tr><td colspan="11" class="empty">Nothing pending<%= n ? ' for this engagement' : '' %>.</td></tr><% } %>
+  <% for (const i of items) { %>
+    <tr>
+      <td data-value="<%= i.type %>"><span class="badge <%= i.type === 'External' ? 'b-info' : 'b-teal' %>"><%= i.type %></span></td>
+      <td class="nowrap"><b><a href="<%= i.href %>"><%= i.ref %></a></b><%= i.para ? ` · Para ${i.para}` : '' %></td>
+      <td class="nowrap"><%= i.eng %></td>
+      <td><%= i.plant %></td>
+      <td><a href="<%= i.href %>"><%= i.title %></a></td>
+      <td><%= i.source %></td><td><%= i.year %></td>
+      <td data-value="<%= i.status %>"><span class="badge <%= /Stands/.test(i.status) ? 'b-bad' : 'b-warn' %>"><%= i.status %></span></td>
+      <td><%= i.risk %></td>
+      <td class="nowrap"><%= lib.isoDate(i.raised) %></td>
+      <td class="num <%= i.days > 90 ? 'lvl lvl-high' : i.days > 30 ? 'lvl lvl-med' : '' %>"><%= i.days %></td>
+    </tr>
+  <% } %>
+  </tbody>
+</table></div>
+
+<% if (generated.length) { %>
+<section class="card">
+  <div class="card-head"><div><h2>Generated follow-up reports</h2><p class="card-sub">Saved to the DMS folder and emailed to the Audit Head and the Plant Heads concerned</p></div></div>
+  <ul class="tasks"><% for (const r of generated) { const pr = JSON.parse(r.params_json || '{}'); %><li><a href="/followup/reports/<%= r.id %>/download"><span class="badge b-info">Excel</span><span><%= r.title %> · <span class="muted"><%= pr.externals ?? 0 %> external · <%= pr.internals ?? 0 %> internal · <%= lib.fmtDateTime(r.created_at) %> by <%= lib.user(r.created_by)?.name || '' %></span></span><%- icon('download', 'go') %></a></li><% } %></ul>
+</section>
+<% } %>
+
+<dialog class="modal sm" id="fu-report" aria-labelledby="fu-h" <%= open === 'fu-report' ? 'data-open' : '' %>>
+  <form method="post" action="/followup/report">
+    <input type="hidden" name="_csrf" value="<%= csrf %>">
+    <div class="modal-h"><h2 id="fu-h">Generate Follow-up Report</h2><button class="modal-x" data-modal-close aria-label="Close">×</button></div>
+    <div class="modal-b">
+      <div class="banner blue">The report lists the pending internal observations raised under the chosen Engagement Reference(s), plus the pending external audit paras of the same plant(s). It is saved to DMS and emailed.</div>
+      <label class="req" for="fu-eng">Engagement Reference</label>
+      <select id="fu-eng" name="engagement_ids" multiple data-chips data-placeholder="Add engagement reference…">
+        <option value="all">All engagements</option>
+        <% for (const e of engs) { %><option value="<%= e.id %>" <%= n && n.id === e.id ? 'selected' : '' %>><%= lib.engagementLabel(e) %> · <%= lib.unitCode(e.plant_id) %></option><% } %>
+      </select>
+      <div class="hint">Pick one or more. “All engagements” covers every pending item.</div>
+      <% if (ferr) { %><div class="err-text"><%= ferr %></div><% } %>
+    </div>
+    <div class="modal-f"><button class="btn">Generate Report</button><button class="btn ghost" data-modal-close>Close</button></div>
+  </form>
+</dialog>
+<%- include('../partials/bottom') %>

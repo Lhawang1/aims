@@ -45,7 +45,7 @@ function renderPage(req, res, extra = {}) {
   ];
   const fyNow = lib.fyOf(new Date());
   const auditors = lib.usersByRole('AUDITOR', 'AUDIT_HEAD').sort((a, b) => a.name.localeCompare(b.name));
-  const planProcs = db.audit_plans.all().sort((a, b) => a.process_no.localeCompare(b.process_no, undefined, { numeric: true }));
+  const planProcs = db.audit_plans.all().sort((a, b) => b.fy - a.fy || String(a.process_no || '').localeCompare(String(b.process_no || ''), undefined, { numeric: true }) || (a.seq || 0) - (b.seq || 0));
   const clearances = db.clearances.find((c) => c.status === 'Pending');
   res.render('notifications/index', {
     title: 'Engagement Notification Dashboard', rows, kpis, STATUS_PILL, fyNow, auditors, planProcs, clearances,

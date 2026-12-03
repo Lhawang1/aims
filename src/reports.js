@@ -98,8 +98,16 @@ function engagementLetter(n) {
 const T = (html) => lib.rich.toText(html);
 
 // ---------- Module C: follow-up report (external + internal) ----------
+/**
+ * Follow-up report (Excel): external audit paras + internal audit observations.
+ * scope: { label: 'FY 2026-27 Q2 (Oct – Dec)' or 'Engagement CHP-2026(...)', tag: file-name part }.
+ * The older call form followupReport(fy, quarter, externals, internals) still works.
+ */
 async function followupReport(fy, quarter, externals, internals) {
-  const file = dmsFile('follow-up-reports', `Follow-up_${lib.fyLabel(fy)}_${quarter}_${Date.now()}.xlsx`);
+  let scope;
+  if (typeof fy === 'object' && fy) { scope = fy; internals = externals; externals = quarter; }
+  else scope = { label: `${lib.fyLabel(fy)} ${quarter} (${lib.QUARTER_MONTHS[quarter]})`, tag: `${lib.fyLabel(fy)}_${quarter}` };
+  const file = dmsFile('follow-up-reports', `Follow-up_${String(scope.tag).replace(/[^\w\-]+/g, '_')}_${Date.now()}.xlsx`);
   const wb = new ExcelJS.Workbook();
   wb.creator = 'AIMS';
   const header = (ws) => {
@@ -121,20 +129,21 @@ async function followupReport(fy, quarter, externals, internals) {
   header(ex);
   const ia = wb.addWorksheet('Internal audit');
   ia.columns = [
-    { header: 'ID', key: 'ref', width: 22 }, { header: 'Plant', key: 'plant', width: 20 }, { header: 'Heading', key: 'title', width: 44 },
+    { header: 'ID', key: 'ref', width: 22 }, { header: 'Engagement Reference', key: 'eng', width: 30 }, { header: 'Plant', key: 'plant', width: 20 }, { header: 'Heading', key: 'title', width: 44 },
     { header: 'Risk', key: 'risk', width: 10 }, { header: 'Direct response', key: 'd', width: 40 }, { header: 'Supervisory response', key: 's', width: 40 },
     { header: 'Plant Head response', key: 'p', width: 40 }, { header: 'Stage', key: 'stage', width: 24 }, { header: 'Status', key: 'status', width: 10 },
   ];
   for (const o of internals) {
     const a = lib.analysisOf(o.pac_id) || {};
     const r = (stage) => db.responses.findOne((x) => x.observation_id === o.id && x.stage === stage && x.submitted_at);
-    ia.addRow({ ref: o.ref_no, plant: lib.unitName(o.plant_id), title: o.title, risk: a.risk || '',
+    const pac = db.pacs.get(o.pac_id) || {};
+    ia.addRow({ ref: o.ref_no, eng: lib.engagementLabel(lib.engagementOf(pac.notification_id)), plant: lib.unitName(o.plant_id), title: o.title, risk: a.risk || '',
       d: T(r('direct')?.comment), s: T(r('supervisory')?.comment), p: T(r('plant_head')?.comment), stage: lib.STAGE_LABEL[o.stage], status: o.status });
   }
   header(ia);
   const sum = wb.addWorksheet('Summary');
   sum.addRows([
-    ['Follow-up report', `${lib.fyLabel(fy)} ${quarter} (${lib.QUARTER_MONTHS[quarter]})`], ['Generated', lib.fmtDateTime(now())], [],
+    ['Follow-up report', scope.label], ['Generated', lib.fmtDateTime(now())], [],
     ['External paras', externals.length], ['External paras still standing', externals.filter((e) => e.status !== 'Para Dropped').length],
     ['Internal observations', internals.length], ['Internal observations open', internals.filter((o) => o.status === 'Open').length],
   ]);

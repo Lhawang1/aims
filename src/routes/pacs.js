@@ -19,14 +19,17 @@ const S = lib.rich.sanitize;
 const visible = (u, p) => !p.archived && (p.status !== 'Draft' || p.created_by === u.id);
 const notificationOf = (p) => (p.notification_id ? db.notifications.get(p.notification_id) : null);
 
-function rows(u) {
-  return db.pacs.find((p) => visible(u, p)).sort((a, b) => b.id - a.id);
+function rows(u, archived = false) {
+  const ok = archived ? (p) => p.archived && (p.status !== 'Draft' || p.created_by === u.id) : (p) => visible(u, p);
+  return db.pacs.find(ok).sort((a, b) => b.id - a.id);
 }
 
 function dashboard(req, res, extra = {}) {
   const eng = engagement(req, res, sentEngagements());
+  const archived = req.query.archived === '1';
   res.render('pacs/index', {
-    title: 'PAC Dashboard', list: rows(req.user).filter((p) => !eng || p.notification_id === eng), notificationOf, attachmentsOf: (id) => files.attachmentsOf('pac', id),
+    title: archived ? 'PAC Archive' : 'PAC Dashboard', archived, archivedCount: rows(req.user, true).length,
+    list: rows(req.user, archived).filter((p) => !eng || p.notification_id === eng), notificationOf, attachmentsOf: (id) => files.attachmentsOf('pac', id),
     generated: db.reports.find((r) => r.kind === 'PAC Draft').sort((a, b) => b.id - a.id).slice(0, 8),
     created: req.query.report ? db.reports.get(req.query.report) : null,
     form: extra.form || {}, errors: extra.errors || {}, warning: extra.warning || null, open: extra.open || null,
@@ -100,9 +103,33 @@ router.get('/export', staff, (req, res) => doExport(req, res, null));
 // ---- selection bar actions ----
 router.post('/bulk', staff, async (req, res) => {
   const ids = lib.asArray(req.body.ids).map(Number);
-  if (!ids.length) { flash(req, 'error', 'Select at least one PAC first.'); return res.redirect('/pacs'); }
-  const action = req.body.action;
+  const back0 = req.body.archived === '1' ? '/pacs?archived=1' : '/pacs';
+  if (!ids.length) { flash(req, 'error', 'Select at least one PAC first (tick the boxes in the table), then choose the action.'); return res.redirect(back0); }
+  // A selection-bar button sends "action"; the Action dialog sends "action_pick".
+  const action = String(req.body.action || req.body.action_pick || '');
+  if (!action) { flash(req, 'error', 'Choose an action.'); return res.redirect(back0); }
   if (action === 'export-xlsx' || action === 'export-pdf') { req.body.format = action === 'export-pdf' ? 'pdf' : 'xlsx'; return doExport(req, res, ids); }
+  const back = req.body.archived === '1' ? '/pacs?archived=1' : '/pacs';
+  if (action === 'edit') {
+    if (ids.length !== 1) { flash(req, 'error', 'Select exactly one PAC to edit its data.'); return res.redirect(back); }
+    const p = db.pacs.get(ids[0]);
+    if (p?.archived) { flash(req, 'error', `${p.pac_no} is in the archive. Bring it back from the archive before editing.`); return res.redirect(back); }
+    return res.redirect(`/pacs/${ids[0]}`);
+  }
+  if (action === 'archive' || action === 'restore') {
+    let n = 0, skip = 0;
+    for (const id of ids) {
+      const p = db.pacs.get(id);
+      if (!p || Boolean(p.archived) === (action === 'archive')) continue;
+      // The Audit Head may archive any PAC; an auditor only the PACs they raised.
+      if (req.user.role !== 'AUDIT_HEAD' && p.created_by !== req.user.id) { skip++; continue; }
+      db.pacs.update(id, { archived: action === 'archive' ? 1 : 0, updated_at: now() });
+      lib.trail(req.user.id, action === 'archive' ? 'pac_archived' : 'pac_restored', 'pac', id, { pac_no: p.pac_no });
+      n++;
+    }
+    flash(req, n ? 'success' : 'error', `${n} PAC(s) ${action === 'archive' ? 'moved to the archive' : 'brought back from the archive'}.${skip ? ` ${skip} skipped: auditors can only archive PACs they raised.` : ''}`);
+    return res.redirect(back);
+  }
   let done = 0, skipped = 0;
   for (const id of ids) {
     const p = db.pacs.get(id);

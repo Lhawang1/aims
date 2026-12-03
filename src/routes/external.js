@@ -25,7 +25,7 @@ function page(req, res, extra = {}) {
   const list = db.external_audits.find((e) => Boolean(e.archived) === archived).sort((a, b) => b.year - a.year || a.id - b.id);
   const fyNow = lib.fyOf(new Date());
   res.render('external/index', {
-    title: archived ? 'External Audit Archive' : 'External Audit Dashboard', list, archived, STATUS_PILL,
+    title: archived ? 'External Audit Archive' : 'External Audit Observations Dashboard', list, archived, STATUS_PILL,
     columns: Object.fromEntries(Object.entries(EDIT_COLUMNS).map(([k, v]) => [k, { label: v.label, values: v.values() }])),
     years: [fyNow - 2, fyNow - 1, fyNow], fyNow, quarterNow: lib.quarterOfDate(new Date()),
     open: extra.open || null, fform: extra.fform || {}, ferrors: extra.ferrors || {},

@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#014421">
+<meta name="csrf-token" content="<%= csrf %>">
 <title><%= title %> · AIMS · DGPC</title>
 <link rel="preload" href="/static/inter.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="icon" href="/static/dgpc-logo.jpg">
@@ -38,7 +39,10 @@
     head && { href: '/responses/audit_head', label: 'Audit Head Further Comment', icon: 'message-square' },
     head && { href: '/responses/history', label: 'Response History', icon: 'history' },
     { href: '/observations', label: 'Result and Conclusion', icon: 'clipboard-check' },
-    staff && { href: '/external', label: 'External Audit', icon: 'landmark' },
+  ] });
+  if (staff) nav.push({ group: 'Follow-Up & Review', items: [
+    { href: '/external', label: 'External Audit Dashboard', icon: 'landmark' },
+    { href: '/followup', label: 'Pending Observation Dashboard', icon: 'clipboard-list' },
   ] });
   // DGPC Structure is visible to everyone except Plant Heads; the create/assign screens only to those who can change master data.
   const editor = r === 'ADMIN' || head;

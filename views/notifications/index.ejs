@@ -13,8 +13,8 @@
   <% for (const k of kpis) { %><div class="kpi"><span class="kpi-l"><%= k.label %><span class="dot-r" style="background:<%= k.dot %>"></span></span><span class="kpi-n"><%= String(k.value).padStart(2, '0') %></span></div><% } %>
 </section>
 
-<div class="table-wrap"><table data-table data-filter-row="off" data-noun="entries">
-  <thead><tr><th data-default-sort="asc">Engagement Reference</th><th>Plant</th><th>Financial Year</th><th>Start Date</th><th>End Date</th><th>Auditor</th><th>Generation Date</th><th>Status</th><th data-sort="none" data-filter="none"></th></tr></thead>
+<div class="table-wrap"><table data-table data-noun="entries">
+  <thead><tr><th data-default-sort="asc">Engagement Reference</th><th data-filter="select">Plant</th><th data-filter="select">Financial Year</th><th data-filter="date">Start Date</th><th data-filter="date">End Date</th><th data-filter="select">Auditor</th><th data-filter="date">Generation Date</th><th data-filter="select">Status</th><th data-sort="none" data-filter="none"></th></tr></thead>
   <tbody>
   <% if (!rows.length) { %><tr><td colspan="9" class="empty">No engagement notifications yet.<%= head ? ' Click "Generate Engagement Notification".' : '' %></td></tr><% } %>
   <% for (const n of rows) { %>
@@ -37,9 +37,9 @@
 <% if (head && clearances.length) { %>
 <section class="card">
   <div class="card-head"><div><h2>Audit clearance applications</h2><p class="card-sub">Pending applications for your decision</p></div><a class="link-sm" href="/clearance/admin">Open all</a></div>
-  <div class="table-wrap plain"><table>
-    <thead><tr><th>Employee ID</th><th>Name</th><th>Purpose</th><th>Raised On</th><th></th></tr></thead>
-    <tbody><% for (const c of clearances) { const u = lib.user(c.user_id) || {}; %><tr><td><b><%= u.emp_id %></b></td><td><%= u.name %></td><td><%= c.purpose %></td><td><%= lib.isoDate(c.created_at) %></td><td><a class="link-sm" href="/clearance/admin/<%= c.id %>">Review</a></td></tr><% } %></tbody>
+  <div class="table-wrap"><table data-table data-noun="entries" data-export-name="Audit Clearance Notification">
+    <thead><tr><th>Emp Id</th><th data-filter="select">Name</th><th data-filter="select">Purpose</th><th data-filter="select">Accountability</th><th data-filter="date">Raised On</th><th data-filter="none" data-sort="none">Action</th></tr></thead>
+    <tbody><% for (const c of clearances) { const u = lib.user(c.user_id) || {}; %><tr><td><b><%= u.emp_id %></b></td><td><%= u.name %></td><td><%= c.purpose %></td><% const oa = lib.openAccountabilities ? lib.openAccountabilities(c.user_id) : []; %><td><%= oa && oa.length ? oa.length + ' open' : 'None' %></td><td><%= lib.isoDate(c.created_at) %></td><td><a class="link-sm" href="/clearance/admin/<%= c.id %>">Review</a></td></tr><% } %></tbody>
   </table></div>
 </section>
 <% } %>
@@ -59,7 +59,7 @@
           <div class="hint">Only users with the Auditor role are listed</div><%- err('auditor_id') %></div>
         <div class="span-all"><label for="g-proc">Audit Plan / processes to audit <span class="opt">(optional)</span></label>
           <select id="g-proc" name="process_nos" multiple data-chips data-placeholder="Add process…">
-            <% const chosen = lib.asArray(form.process_nos).map(String); const seenNo = new Set(); for (const p of planProcs) { if (seenNo.has(p.process_no)) continue; seenNo.add(p.process_no); %><option value="<%= p.process_no %>" <%= chosen.includes(p.process_no) ? 'selected' : '' %>><%= p.process_no %> <%= p.l2_process %></option><% } %>
+            <% const chosen = lib.asArray(form.process_nos).map(String); const seenNo = new Set(); for (const p of planProcs) { const key = p.process_no || `${p.l1_process} › ${p.l2_process}`; if (seenNo.has(key)) continue; seenNo.add(key); %><option value="<%= key %>" <%= chosen.includes(key) ? 'selected' : '' %>><%= p.process_no ? `${p.process_no} ${p.l2_process}` : key %></option><% } %>
           </select></div>
         <div class="span-all"><label for="g-rem">Remarks <span class="opt">(optional)</span></label><textarea id="g-rem" name="remarks" placeholder="Add any notes for the auditor or plant…"><%= form.remarks || '' %></textarea></div>
         <div class="span-all"><label for="g-sig">Signature for the letter <span class="opt">(optional)</span></label><input id="g-sig" type="file" name="signature" accept=".png,.jpg,.jpeg"><%- err('signature') %></div>

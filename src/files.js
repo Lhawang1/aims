@@ -49,6 +49,8 @@ function handle(mw, fieldName, many) {
 const evidence = handle(uploader({ allowed: EVIDENCE_EXT }), 'files', true);
 const signature = handle(uploader({ allowed: IMAGE_EXT, maxMb: 2 }), 'signature', false);
 const excel = handle(uploader({ allowed: EXCEL_EXT, maxMb: 10, memory: true }), 'file', false);
+// Audit plan: the DGPC Word plan (Annexure I) or the Excel sheet.
+const planFile = handle(uploader({ allowed: ['.docx', ...EXCEL_EXT], maxMb: 20, memory: true }), 'file', false);
 
 function saveAttachments(entityType, entityId, files, userId) {
   return (files || []).map((f) => db.attachments.insert({
@@ -68,4 +70,4 @@ function removeFile(name) {
   if (fs.existsSync(p)) fs.unlinkSync(p);
 }
 
-module.exports = { evidence, signature, excel, saveAttachments, attachmentsOf, storedPath, removeFile, EVIDENCE_EXT };
+module.exports = { evidence, signature, excel, planFile, saveAttachments, attachmentsOf, storedPath, removeFile, EVIDENCE_EXT };

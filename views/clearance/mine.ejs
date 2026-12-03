@@ -3,8 +3,8 @@
   <div><h1>My Audit Clearance</h1><p class="muted">Apply for clearance before deputation, transfer, retirement and similar moves, and track your applications.</p></div>
   <div class="actions"><a class="btn" href="/clearance/new">Apply for clearance</a></div>
 </div>
-<div class="table-wrap"><table>
-  <thead><tr><th>Purpose</th><th>Effective</th><th>Raised On</th><th>Updated On</th><th>Status</th><th>Clearance No.</th><th></th></tr></thead>
+<div class="table-wrap"><table data-table data-noun="entries">
+  <thead><tr><th data-filter="select">Purpose</th><th>Effective</th><th>Raised On</th><th>Updated On</th><th data-filter="select">Status</th><th>Clearance No.</th><th data-filter="none" data-sort="none"></th></tr></thead>
   <tbody>
   <% if (!list.length) { %><tr><td colspan="7" class="empty">You have not applied for audit clearance.</td></tr><% } %>
   <% for (const c of list) { %>

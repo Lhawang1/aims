@@ -183,4 +183,32 @@ async function parse(buffer, kind) {
   return { rows };
 }
 
-module.exports = { TEMPLATES, RISK_RATINGS, RISK_CATEGORIES, SCHEDULES, template, parse, empIdText };
+/** An uploaded workbook as HTML tables (for "View uploaded plan"). */
+async function toHtml(buffer) {
+  const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const wb = new ExcelJS.Workbook();
+  try { await wb.xlsx.load(buffer); } catch { return '<p class="err-text">This Excel file could not be read.</p>'; }
+  const text = (cell) => {
+    const v = cell.value;
+    if (v == null) return '';
+    if (v instanceof Date) return v.toISOString().slice(0, 10);
+    if (typeof v === 'object') return v.richText ? v.richText.map((r) => r.text).join('') : (v.result ?? v.text ?? v.hyperlink ?? '');
+    return v;
+  };
+  return wb.worksheets.map((ws) => {
+    const rows = [];
+    ws.eachRow({ includeEmpty: false }, (row) => {
+      const cells = [];
+      for (let c = 1; c <= ws.actualColumnCount; c++) {
+        const cell = row.getCell(c);
+        const fill = cell.fill?.fgColor?.argb;
+        const style = fill && /^FF[0-9A-F]{6}$/i.test(fill) && fill.toUpperCase() !== 'FFFFFFFF' ? ` style="background:#${fill.slice(2)}"` : '';
+        cells.push(`<td${style}>${esc(text(cell))}</td>`);
+      }
+      rows.push(`<tr>${cells.join('')}</tr>`);
+    });
+    return `<h3>${esc(ws.name)}</h3><div class="doc-table"><table>${rows.join('')}</table></div>`;
+  }).join('');
+}
+
+module.exports = { TEMPLATES, RISK_RATINGS, RISK_CATEGORIES, SCHEDULES, template, parse, empIdText, toHtml };

@@ -24,7 +24,7 @@ app.get('/static/icons.svg', (req, res) => res.type('image/svg+xml').set('Cache-
 app.get('/static/inter.woff2', (req, res) => res.set('Cache-Control', 'public, max-age=2592000')
   .sendFile(path.join(path.dirname(require.resolve('@fontsource-variable/inter/package.json')), 'files', 'inter-latin-wght-normal.woff2')));
 app.use('/static', express.static(path.join(config.root, 'public'), { maxAge: '1h' }));
-app.use(express.urlencoded({ extended: true, limit: '2mb' }));
+app.use(express.urlencoded({ extended: true, limit: '10mb' }));
 app.use(cookieSession({ name: 'aims', keys: [config.sessionSecret], httpOnly: true, sameSite: 'lax', maxAge: 8 * 3600 * 1000 }));
 app.use(loadUser);
 app.use(csrf);
@@ -33,6 +33,7 @@ app.use('/', require('./routes/home'));
 app.use(requireLogin);
 app.use(plantHeadGate);
 app.use('/search', require('./routes/search'));
+app.use('/export', require('./routes/export'));
 app.use('/plans', require('./routes/plans'));
 app.use('/notifications', require('./routes/notifications'));
 app.use('/emails', require('./routes/emails'));
@@ -42,6 +43,7 @@ app.use('/observations', require('./routes/observations'));
 app.use('/responses', require('./routes/responses'));
 app.use('/attachments', require('./routes/attachments'));
 app.use('/external', require('./routes/external'));
+app.use('/followup', require('./routes/followup'));
 app.use('/master', require('./routes/master'));
 app.use('/clearance', require('./routes/clearance'));
 app.use('/trail', require('./routes/trail'));

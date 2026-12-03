@@ -163,6 +163,12 @@ function draftReportOf(o) {
   const list = db.reports.find((r) => r.kind === 'Draft' && (JSON.parse(r.params_json || '{}').observation_ids || []).includes(o.id));
   return list.sort((a, b) => b.id - a.id)[0] || null;
 }
+/** The newest Final report that includes the observation, or null. */
+function finalReportOf(o) {
+  if (!o) return null;
+  const list = db.reports.find((r) => r.kind === 'Final' && (JSON.parse(r.params_json || '{}').observation_ids || []).includes(o.id));
+  return list.sort((a, b) => b.id - a.id)[0] || null;
+}
 /** Responses can be given only after a Draft report including the observation has been generated. */
 const draftGenerated = (o) => Boolean(o && (o.draft_sent_at || draftReportOf(o)));
 /** Finance Head(s) who receive the Draft report: the plant's own Finance Head, else every Finance Head. */
@@ -242,7 +248,7 @@ module.exports = {
   fyOf, fyLabel, fyShort, parseFy, quarterRange, quarterOfDate, trail,
   user, unit, unitName, unitCode, ALL_PLANTS_LABEL, extPlantName, extPlantCode, fullName, userName, plants, units, activeUsers, usersByRole, plantHeadOf, plantOwners, plantOfUnit,
   dmy, engagementNo, engagementLabel, engagementOf,
-  processByNo, analysisOf, observationOfPac, draftReportOf, draftGenerated, financeHeadsFor, openAccountabilities, pacStatusLabel,
+  processByNo, analysisOf, observationOfPac, draftReportOf, finalReportOf, draftGenerated, financeHeadsFor, openAccountabilities, pacStatusLabel,
   fmtDate, fmtDateTime, isoDate, fmtSize, toInputDate, pad3, matches, inRange, asArray, safePath, initials,
   rich,
 };

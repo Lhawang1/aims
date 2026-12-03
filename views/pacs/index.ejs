@@ -2,19 +2,24 @@
 <% const dispoPill = { Report: 'b-info', Verbal: 'b-warn', Waived: 'b-gray' };
    const err = (k) => errors[k] ? `<div class="err-text">${errors[k]}</div>` : ''; %>
 <div class="page-head">
-  <div><h1>PAC Dashboard</h1><p class="sub">Potential audit comments raised during audits · set their priority in <a href="/pacs/sequence">Generate PAC Sequence</a></p></div>
+  <div><h1><%= archived ? 'PAC Archive' : 'PAC Dashboard' %></h1><p class="sub"><%= archived ? 'PACs moved to the archive · select them and choose Action › Back from archive to restore' : 'Potential audit comments raised during audits · tick PACs, then click Action' %> · set their priority in <a href="/pacs/sequence">Generate PAC Sequence</a></p></div>
   <div class="actions">
+    <a class="btn secondary" href="<%= archived ? '/pacs' : '/pacs?archived=1' %>"><%- icon('history') %><%= archived ? 'Back to PAC Dashboard' : `View archive (${archivedCount})` %></a>
+    <button class="btn danger-soft" type="button" data-modal-open="pac-action">Action</button>
     <details class="dropdown"><summary class="btn secondary">Export <%- icon('chevron-down') %></summary>
       <div class="menu"><a href="/pacs/export?format=xlsx"><%- icon('download') %>Export Excel</a><a href="/pacs/export?format=pdf"><%- icon('file-text') %>Export PDF</a></div></details>
     <a class="btn" href="/pacs/new"><%- icon('plus') %>New PAC</a>
   </div>
 </div>
 
-<form id="pacBulk" method="post" action="/pacs/bulk"><input type="hidden" name="_csrf" value="<%= csrf %>"></form>
+<form id="pacBulk" method="post" action="/pacs/bulk"><input type="hidden" name="_csrf" value="<%= csrf %>"><input type="hidden" name="archived" value="<%= archived ? 1 : 0 %>"></form>
 <div class="selbar" data-selbar="pac" data-one="PAC" data-many="PACs" hidden>
   <span data-sel-count></span>
   <span class="acts">
-    <button class="btn sm" form="pacBulk" name="action" value="issue">Issue to recipients</button>
+    <button class="btn sm secondary" form="pacBulk" name="action" value="edit">Edit data</button>
+    <% if (archived) { %><button class="btn sm" form="pacBulk" name="action" value="restore">Back from archive</button><% } else { %>
+    <button class="btn sm secondary" form="pacBulk" name="action" value="archive">Move to archive</button>
+    <button class="btn sm" form="pacBulk" name="action" value="issue">Issue to recipients</button><% } %>
     <button class="btn sm secondary" form="pacBulk" name="action" value="export-xlsx">Export Excel</button>
     <button class="btn sm secondary" form="pacBulk" name="action" value="export-pdf">Export PDF</button>
     <button class="btn sm danger" form="pacBulk" name="action" value="delete" data-confirm-dialog="delete-confirm">Delete (Draft only)</button>
@@ -28,7 +33,7 @@
     <th data-filter="date">Start Date</th><th data-filter="date">End Date</th><th data-filter="select">Disposition</th><th data-filter="select">Type of Findings</th><th>Attachment</th>
   </tr></thead>
   <tbody>
-  <% if (!list.length) { %><tr><td colspan="9" class="empty">No PACs yet. Click "New PAC" to raise one.</td></tr><% } %>
+  <% if (!list.length) { %><tr><td colspan="9" class="empty"><%= archived ? 'The archive is empty.' : 'No PACs yet. Click "New PAC" to raise one.' %></td></tr><% } %>
   <% for (const p of list) { const n = notificationOf(p); const att = attachmentsOf(p.id); const label = p.disposition || p.status; %>
     <tr>
       <td><input type="checkbox" name="ids" value="<%= p.id %>" form="pacBulk" data-row="pac" data-label="<%= p.pac_no %>" aria-label="Select <%= p.pac_no %>"></td>
@@ -43,6 +48,25 @@
   <% } %>
   </tbody>
 </table></div>
+
+<dialog class="modal sm" id="pac-action" aria-labelledby="pac-action-h">
+  <div class="modal-h"><h2 id="pac-action-h">Action</h2><button class="modal-x" data-modal-close aria-label="Close">×</button></div>
+  <div class="modal-b">
+    <label for="pac-action-sel">Choose Your Action</label>
+    <select id="pac-action-sel" name="action_pick" form="pacBulk" required data-confirm-when="delete" data-confirm-dialog="delete-confirm">
+      <option value="">Select</option>
+      <option value="edit">Edit data</option>
+      <% if (!archived) { %><option value="archive">Move to archive</option><% } %>
+      <% if (archived) { %><option value="restore">Back from archive</option><% } %>
+      <option value="delete">Delete PAC</option>
+      <% if (!archived) { %><option value="issue">Issue to recipients</option><% } %>
+      <option value="export-xlsx">Export selected (Excel)</option>
+      <option value="export-pdf">Export selected (PDF)</option>
+    </select>
+    <p class="hint">Tick the PACs in the table first. Edit data opens one PAC; Delete removes only your own drafts.</p>
+  </div>
+  <div class="modal-f end"><button class="btn" form="pacBulk" type="submit">Submit</button><button class="btn ghost" data-modal-close>Close</button></div>
+</dialog>
 
 <dialog class="modal sm confirm" id="delete-confirm"><div class="modal-b"><h2>Delete <span data-confirm-count>1</span> draft PAC(s)?</h2><p class="muted">Only your own drafts are deleted, with their attachments. Issued PACs are skipped. This cannot be undone.</p></div>
   <div class="modal-f end"><button class="btn ghost" data-modal-close>Cancel</button><button class="btn danger" data-confirm-ok>Delete</button></div></dialog>

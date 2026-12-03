@@ -1,0 +1,14 @@
+<%- include('../partials/top') %>
+<div class="page-head">
+  <div><h1>Uploaded Audit Plan</h1>
+    <p class="sub"><span class="badge <%= d.kind === 'Word' ? 'b-info' : 'b-ok' %>"><%= d.kind %></span> <b><%= d.original_name %></b> · FY <%= lib.fyLabel(d.fy) %> · uploaded <%= lib.fmtDateTime(d.uploaded_at) %> by <%= lib.user(d.uploaded_by)?.name || '' %> · <%= d.rows || 0 %> plan rows taken</p></div>
+  <div class="actions">
+    <a class="btn secondary" href="/plans?fy=<%= d.fy %>"><%- icon('clipboard-list') %>Back to Audit Plan</a>
+    <button class="btn secondary" type="button" data-print-doc><%- icon('file-text') %>Print</button>
+    <a class="btn" href="/plans/documents/<%= d.id %>/download"><%- icon('download') %>Download original</a>
+  </div>
+</div>
+<% if (d.warnings && d.warnings.length) { %><div class="banner warn"><span><%= d.warnings.join(' ') %></span></div><% } %>
+<% if (others.length) { %><p class="muted" style="margin:-6px 0 12px">Other uploads for this year: <% others.forEach((o, i) => { %><%= i ? ' · ' : '' %><a href="/plans/documents/<%= o.id %>"><%= o.original_name %></a> (<%= lib.fmtDateTime(o.uploaded_at) %>)<% }) %></p><% } %>
+<article class="doc-view" id="docView"><%- html %></article>
+<%- include('../partials/bottom') %>

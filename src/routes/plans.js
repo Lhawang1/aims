@@ -1,36 +1,110 @@
 'use strict';
 /** Audit Plan: the risk register by process (Figma "Audit Plan" / "Manage Audit Plan"). */
+const fs = require('fs');
+const path = require('path');
+const crypto = require('crypto');
 const router = require('express').Router();
 const { db, now } = require('../db');
 const lib = require('../lib');
 const files = require('../files');
 const excel = require('../excel');
-const { flash, requireRole } = require('../middleware');
+const docx = require('../docx');
+const { flash, requireRole, notFound } = require('../middleware');
 
 const staff = requireRole('AUDIT_HEAD', 'AUDITOR');
+const viewers = requireRole('AUDIT_HEAD', 'AUDITOR', 'PLANT_HEAD');
+const QUARTER_ORDER = ['Q1', 'Q2', 'Q3', 'Q4'];
+
+/** Plant -> quarter for a plan row (Word plans carry one per plant; Excel rows one plant + schedule). */
+function schedulesOf(p) {
+  if (p.schedules && Object.keys(p.schedules).length) return p.schedules;
+  if (p.schedule) return { [p.plant_id ? lib.unitCode(p.plant_id) : 'All']: p.schedule };
+  return {};
+}
 
 function page(req, res, result) {
-  const years = [...new Set([lib.fyOf(new Date()), ...db.audit_plans.all().map((p) => p.fy)])].sort((a, b) => b - a);
+  const years = [...new Set([lib.fyOf(new Date()), ...db.audit_plans.all().map((p) => p.fy), ...db.plan_documents.all().map((d) => d.fy)])].sort((a, b) => b - a);
   const fy = years.includes(Number(req.query.fy)) ? Number(req.query.fy) : (result?.fy || lib.fyOf(new Date()));
-  const plans = db.audit_plans.find((p) => p.fy === fy).sort((a, b) => a.process_no.localeCompare(b.process_no, undefined, { numeric: true }));
+  const plans = db.audit_plans.find((p) => p.fy === fy).sort((a, b) => (a.seq || 1e6) - (b.seq || 1e6)
+    || String(a.process_no || '').localeCompare(String(b.process_no || ''), undefined, { numeric: true }) || a.id - b.id);
+  const docs = db.plan_documents.find((d) => d.fy === fy).sort((a, b) => b.uploaded_at.localeCompare(a.uploaded_at));
+  // Plant columns in the order of the latest Word plan, then any others.
+  const order = docs.find((d) => d.plants?.length)?.plants || [];
+  const seen = new Set(plans.flatMap((p) => Object.keys(schedulesOf(p))));
+  const plantCols = [...order.filter((c) => seen.has(c)), ...[...seen].filter((c) => !order.includes(c)).sort()];
   const uniq = (k) => [...new Set(plans.map((p) => p[k]).filter(Boolean))].sort();
   res.render('plans/index', {
     title: req.user.role === 'AUDIT_HEAD' ? 'Manage Audit Plan' : 'Audit Plan',
-    plans, fy, years, l1s: uniq('l1_process'), l2s: uniq('l2_process'), owners: uniq('process_owner'), result,
+    plans, fy, years, docs, plantCols, schedulesOf, QUARTER_ORDER,
+    l1s: uniq('l1_process'), l2s: uniq('l2_process'), owners: uniq('process_owner'), result,
   });
 }
 
 // Plant Heads may view the plan (read-only); upload and template stay with audit staff.
-router.get('/', requireRole('AUDIT_HEAD', 'AUDITOR', 'PLANT_HEAD'), (req, res) => page(req, res, null));
+router.get('/', viewers, (req, res) => page(req, res, null));
 
 router.get('/template', staff, async (req, res) => {
   const buf = await excel.template('auditPlan');
   res.attachment(excel.TEMPLATES.auditPlan.name).type('xlsx').send(Buffer.from(buf));
 });
 
-router.post('/upload', requireRole('AUDIT_HEAD'), files.excel, async (req, res) => {
+/** Keep the uploaded file so it can be viewed and downloaded later. */
+function saveDocument(req, fy, extra) {
+  const ext = path.extname(req.file.originalname).toLowerCase();
+  const stored = crypto.randomBytes(16).toString('hex') + ext;
+  fs.writeFileSync(files.storedPath(stored), req.file.buffer);
+  return db.plan_documents.insert({ fy, kind: ext === '.docx' ? 'Word' : 'Excel', original_name: req.file.originalname, stored_name: stored,
+    size: req.file.size, uploaded_by: req.user.id, uploaded_at: now(), ...extra });
+}
+
+const referenced = (planId) => db.notifications.count((n) => Number(n.audit_plan_id) === planId) > 0;
+
+/** Word plan (Annexure I): every auditable area becomes a plan row with its schedule per plant. */
+async function uploadDocx(req, res) {
+  const parsed = await docx.read(req.file.buffer);
+  const fail = (msg) => page(req, res, { file: req.file, inserted: 0, errors: [{ row: '-', errors: [msg] }], rejected: true });
+  if (parsed.error) return fail(parsed.error);
+  const plan = docx.parseAuditPlan(parsed.blocks);
+  if (plan.error) return fail(plan.error);
+  if (!plan.rows.length) return fail('The Auditable Areas table has no process rows.');
+  const fy = lib.parseFy(req.body.fy) || plan.fy;
+  if (!fy) return fail('The financial year was not found in the document title (e.g. "Annual Internal Audit Plan 2027"). Pick the Financial Year in the upload form.');
+
+  const existing = db.audit_plans.find((p) => p.fy === fy);
+  if (existing.length && req.body.replace !== '1') {
+    return fail(`FY ${lib.fyLabel(fy)} already has an audit plan (${existing.length} rows). Tick "Replace the existing plan for this year" to update it from this file.`);
+  }
+  const key = (p) => `${docx.norm(p.l1_process)}|${docx.norm(p.l2_process)}`;
+  const byKey = new Map(existing.map((p) => [key(p), p]));
+  const doc = saveDocument(req, fy, { plants: plan.plants, rows: plan.rows.length, warnings: plan.warnings });
+  const batch = `PLAN-${Date.now()}`;
+  let inserted = 0, updated = 0, removed = 0, kept = 0;
+  const touched = new Set();
+  for (const r of plan.rows) {
+    const proc = r.process_no ? lib.processByNo(r.process_no)
+      : db.processes.findOne((p) => docx.norm(p.l2_process) === docx.norm(r.l2_process) && docx.norm(p.l1_process) === docx.norm(r.l1_process));
+    const row = { ...r, fy, process_no: proc?.process_no || r.process_no || '', business_unit: r.business_unit || proc?.business_unit || null,
+      process_description: r.process_description || proc?.process_description || null,
+      plant_id: null, schedule: null, source: 'Word', document_id: doc.id, upload_batch: batch };
+    const old = byKey.get(key(r));
+    if (old) { db.audit_plans.update(old.id, { ...row, updated_at: now() }); touched.add(old.id); updated++; }
+    else { db.audit_plans.insert({ ...row, created_by: req.user.id, created_at: now() }); inserted++; }
+  }
+  for (const p of existing) {
+    if (touched.has(p.id)) continue;
+    if (referenced(p.id)) { kept++; continue; } // an Engagement Notification points at it
+    db.audit_plans.remove(p.id); removed++;
+  }
+  lib.trail(req.user.id, 'audit_plan_uploaded', 'audit_plan', null, { batch, file: req.file.originalname, kind: 'Word', inserted, updated, removed });
+  const notes = [...plan.warnings];
+  if (updated || removed) notes.unshift(`${updated} existing rows updated, ${removed} rows no longer in the plan removed${kept ? `, ${kept} kept because an Engagement Notification uses them` : ''}.`);
+  page(req, res, { file: req.file, inserted: inserted + updated, errors: [], notes, fy, doc });
+}
+
+router.post('/upload', requireRole('AUDIT_HEAD'), files.planFile, async (req, res) => {
   if (req.uploadError) { flash(req, 'error', req.uploadError); return res.redirect('/plans'); }
-  if (!req.file) { flash(req, 'error', 'Choose an Excel file (.xlsx) to upload.'); return res.redirect('/plans'); }
+  if (!req.file) { flash(req, 'error', 'Choose the audit plan file (Word .docx or Excel .xlsx) to upload.'); return res.redirect('/plans'); }
+  if (path.extname(req.file.originalname).toLowerCase() === '.docx') return uploadDocx(req, res);
   const parsed = await excel.parse(req.file.buffer, 'auditPlan');
   if (parsed.error) return page(req, res, { file: req.file, inserted: 0, errors: [{ row: '-', errors: [parsed.error] }], rejected: true });
   if (!parsed.rows.length) return page(req, res, { file: req.file, inserted: 0, errors: [{ row: '-', errors: ['The sheet has headers but no data rows.'] }], rejected: true });
@@ -99,15 +173,38 @@ router.post('/upload', requireRole('AUDIT_HEAD'), files.excel, async (req, res) 
     else good.push({ r, v, proc, fy, L, I, w, risk, cat, plant, schedule });
   }
   const batch = `PLAN-${Date.now()}`;
+  const doc = good.length ? saveDocument(req, good[0].fy, { rows: good.length }) : null;
   for (const { v, proc, fy, L, I, w, risk, cat, plant, schedule } of good) {
     db.audit_plans.insert({ fy, process_no: proc?.process_no || v('Process No'),
       l1_process: proc?.l1_process || v('L1 Process'), l2_process: proc?.l2_process || v('L2 Process'), business_unit: proc?.business_unit || v('Business Unit') || null,
       process_description: v('Process Description') || null, key_risk: v('Key Risk To Process'), process_owner: v('Process Owner') || null,
       likelihood: L, impact: I, weight: w.weight, risk, risk_category: cat, plant_id: plant?.id || null, schedule,
-      upload_batch: batch, created_by: req.user.id, created_at: now() });
+      source: 'Excel', document_id: doc?.id || null, upload_batch: batch, created_by: req.user.id, created_at: now() });
   }
   lib.trail(req.user.id, 'audit_plan_uploaded', 'audit_plan', null, { batch, file: req.file.originalname, inserted: good.length, errors: errors.length });
-  page(req, res, { file: req.file, inserted: good.length, errors, fy: good[0]?.fy });
+  page(req, res, { file: req.file, inserted: good.length, errors, fy: good[0]?.fy, doc });
+});
+
+// ---------- the uploaded plan file: view in the browser, or download ----------
+router.get('/documents/:id', viewers, async (req, res) => {
+  const d = db.plan_documents.get(Number(req.params.id));
+  if (!d || !fs.existsSync(files.storedPath(d.stored_name))) return notFound(res);
+  const buf = fs.readFileSync(files.storedPath(d.stored_name));
+  let html = '';
+  if (d.kind === 'Word') {
+    const parsed = await docx.read(buf);
+    html = parsed.error ? `<p class="err-text">${parsed.error}</p>` : docx.toHtml(parsed.blocks);
+  } else {
+    html = await excel.toHtml(buf);
+  }
+  const others = db.plan_documents.find((x) => x.fy === d.fy && x.id !== d.id).sort((a, b) => b.uploaded_at.localeCompare(a.uploaded_at));
+  res.render('plans/document', { title: d.original_name, d, html, others });
+});
+
+router.get('/documents/:id/download', viewers, (req, res) => {
+  const d = db.plan_documents.get(Number(req.params.id));
+  if (!d || !fs.existsSync(files.storedPath(d.stored_name))) return notFound(res);
+  res.download(files.storedPath(d.stored_name), d.original_name);
 });
 
 module.exports = router;

@@ -1,12 +1,16 @@
 <%- include('../partials/top') %>
-<% const head = user.role === 'AUDIT_HEAD'; %>
+<% const head = user.role === 'AUDIT_HEAD';
+   const lvl = (r) => ({ High: 'lvl-high', Medium: 'lvl-med', Low: 'lvl-low' }[r] || '');
+   const liLvl = (n) => (!n ? '' : n >= 4 ? 'lvl-high' : n >= 3 ? 'lvl-med' : 'lvl-low');
+   const latest = docs[0]; %>
 <div class="page-head">
   <div><h1><%= head ? 'Manage Audit Plan' : 'Audit Plan' %></h1>
-    <p class="sub"><%= head ? 'Upload the audit plan and review processes, key risks and risk weights' : 'View-only access: processes, key risks and risk weights for the audit plan' %></p></div>
+    <p class="sub"><%= head ? 'Upload the Annual Internal Audit Plan (Word Annexure I or Excel) · the important fields are shown; click "Show all fields" or a row to see everything' : 'View-only: auditable areas, risk ratings and schedules for the audit plan' %></p></div>
   <div class="actions">
     <form method="get" action="/plans"><select name="fy" data-autosubmit aria-label="Financial year"><% for (const y of years) { %><option value="<%= y %>" <%= y === fy ? 'selected' : '' %>>FY <%= lib.fyLabel(y) %></option><% } %></select></form>
+    <% if (latest) { %><a class="btn secondary" href="/plans/documents/<%= latest.id %>"><%- icon('file-text') %>View uploaded plan</a><% } %>
     <% if (head) { %>
-      <a class="btn secondary" href="/plans/template"><%- icon('download') %>Download template</a>
+      <a class="btn secondary" href="/plans/template"><%- icon('download') %>Excel template</a>
       <button class="btn" type="button" data-modal-open="upload-plan"><%- icon('upload') %>Upload Audit Plan</button>
     <% } %>
   </div>
@@ -15,65 +19,88 @@
 <% if (head && result) { %>
 <section class="upanel">
   <div class="filebar">
-    <span class="file-card"><%- icon('file-text') %> <span><b><%= result.file.originalname %></b><br><small class="muted"><%= lib.fmtSize(result.file.size) %> · Accepts .xlsx up to 10 MB</small></span></span>
+    <span class="file-card"><%- icon('file-text') %> <span><b><%= result.file.originalname %></b><br><small class="muted"><%= lib.fmtSize(result.file.size) %> · Word .docx or Excel .xlsx up to 20 MB</small></span></span>
+    <% if (result.doc) { %><a class="btn secondary" href="/plans/documents/<%= result.doc.id %>"><%- icon('file-text') %>View uploaded plan</a><% } %>
     <button class="btn secondary" type="button" data-modal-open="upload-plan">Change file</button>
   </div>
-  <div class="result <%= result.errors.length ? (result.inserted ? 'warn' : 'bad') : 'ok' %>">
-    <% if (!result.rejected) { %><span class="ok-line">✓ <%= result.inserted %> rows inserted</span><% } %>
-    <% if (result.errors.length) { %><span class="bad-line"><%= result.rejected ? 'File rejected' : `${result.errors.length} rows have errors` %></span>
-      <% for (const e of result.errors.slice(0, 12)) { %><br>Row <%= e.row %>: <%= e.errors.join('; ') %><% } %>
+  <div class="result <%= result.errors.length ? (result.inserted ? 'warn' : 'bad') : (result.notes && result.notes.length ? 'warn' : 'ok') %>">
+    <% if (!result.rejected) { %><span class="ok-line">✓ <%= result.inserted %> rows taken from the file into FY <%= lib.fyLabel(result.fy || fy) %></span><% } %>
+    <% for (const n of (result.notes || [])) { %><br><%= n %><% } %>
+    <% if (result.errors.length) { %><br><span class="bad-line"><%= result.rejected ? 'File rejected' : `${result.errors.length} rows have errors` %></span>
+      <% for (const e of result.errors.slice(0, 12)) { %><br><%= e.row === '-' ? '' : `Row ${e.row}: ` %><%= e.errors.join('; ') %><% } %>
       <% if (result.errors.length > 12) { %><br>…and <%= result.errors.length - 12 %> more.<% } %>
     <% } %>
   </div>
 </section>
 <% } %>
 
-<section class="fpanel" id="planFilters">
-  <div class="frow">
-    <div><label for="f-l1">L1 Process</label><select id="f-l1" data-col="0" data-label="L1 Process"><option value="">Select</option><% for (const v of l1s) { %><option value="<%= v.toLowerCase() %>"><%= v %></option><% } %></select></div>
-    <div><label for="f-l2">L2 Process</label><select id="f-l2" data-col="2" data-label="L2 Process" data-search><option value="">Select</option><% for (const v of l2s) { %><option value="<%= v.toLowerCase() %>"><%= v %></option><% } %></select></div>
-    <div><label for="f-owner">Process Owner</label><select id="f-owner" data-col="4" data-label="Process Owner"><option value="">Select</option><% for (const v of owners) { %><option value="<%= v.toLowerCase() %>"><%= v %></option><% } %></select></div>
-    <div><label for="f-no">Process No</label><input id="f-no" type="search" data-col="1" data-label="Process No" placeholder="Search process no"></div>
-    <div><label for="f-risk">Key Risk</label><input id="f-risk" type="search" data-col="3" data-label="Key Risk" placeholder="Search key risk"></div>
-    <a href="#" class="clear-all" data-clear-all>Clear all</a>
-  </div>
-  <div class="active-filters" data-active-filters hidden>Active filters: <span class="chips"></span></div>
-</section>
-
-<template id="riskLegend"><span class="legend-inline">Risk weight: <span class="badge b-ok">Low 1–6</span><span class="badge b-warn">Medium 8–12</span><span class="badge b-bad">High 15–25</span></span></template>
-<div class="table-wrap"><table data-table data-external-filters="#planFilters" data-noun="entries" data-toolbar-extra="#riskLegend">
+<template id="riskLegend"><span class="legend-inline">Risk: <span class="lvl-chip lvl-high">High</span><span class="lvl-chip lvl-med">Medium</span><span class="lvl-chip lvl-low">Low</span></span></template>
+<div class="table-wrap"><table data-table data-noun="entries" data-toolbar-extra="#riskLegend" data-row-details data-export-name="Audit Plan FY <%= lib.fyLabel(fy) %>">
   <thead><tr>
-    <th data-filter="select">L1 Process</th><th data-default-sort="asc">Process No</th><th data-filter="select">L2 Process</th><th>Key Risk</th>
-    <th data-filter="select">Process Owner</th><th class="num">Likelihood</th><th class="num">Impact</th><th class="num">Weight</th><th data-filter="select">Risk</th>
-    <th data-filter="select">Risk Category</th><th data-filter="select">Plant</th><th data-filter="select">Schedule</th>
+    <th data-filter="select">L1 Process</th>
+    <th data-extra>Process No</th>
+    <th>L2 Process</th>
+    <th data-extra data-filter="select">Business Unit</th>
+    <th data-extra>Process Description</th>
+    <th data-extra>Key Risk</th>
+    <th data-filter="select">Process Owner</th>
+    <th data-extra class="num" data-filter="select">L</th>
+    <th data-extra class="num" data-filter="select">I</th>
+    <th class="num" data-filter="select">W</th>
+    <th data-filter="select">Risk Rating</th>
+    <th data-filter="select">Risk Category</th>
+    <th>Schedule</th>
+    <% for (const c of plantCols) { %><th data-extra data-filter="select" class="c"><%= c %></th><% } %>
   </tr></thead>
   <tbody>
-  <% if (!plans.length) { %><tr><td colspan="12" class="empty">No audit plan for FY <%= lib.fyLabel(fy) %> yet.<%= head ? ' Upload the audit plan to start.' : '' %></td></tr><% } %>
-  <% for (const p of plans) { %>
+  <% if (!plans.length) { %><tr><td colspan="<%= 13 + plantCols.length %>" class="empty">No audit plan for FY <%= lib.fyLabel(fy) %> yet.<%= head ? ' Click "Upload Audit Plan" and choose the Annexure I Word file.' : '' %></td></tr><% } %>
+  <% for (const p of plans) {
+       const s = schedulesOf(p);
+       const byQ = {}; const other = [];
+       for (const [code, q] of Object.entries(s)) { if (QUARTER_ORDER.includes(q)) (byQ[q] = byQ[q] || []).push(code); else other.push(`${code}: ${q}`); }
+       const summary = [...QUARTER_ORDER.filter((q) => byQ[q]).map((q) => `${q}: ${byQ[q].join(', ')}`), ...other].join(' · '); %>
     <tr>
-      <td data-value="<%= (p.l1_process || '').toLowerCase() %>"><%= p.l1_process %></td>
-      <td><%= p.process_no %></td>
-      <td data-value="<%= (p.l2_process || '').toLowerCase() %>"><%= p.l2_process %></td>
-      <td><%= p.key_risk %></td>
-      <td data-value="<%= (p.process_owner || '').toLowerCase() %>"><%= p.process_owner || '' %></td>
-      <td class="num"><%= p.likelihood %></td><td class="num"><%= p.impact %></td>
-      <td class="num"><b><%= p.weight %></b></td>
-      <td data-value="<%= (p.risk || '').toLowerCase() %>"><% if (p.risk) { %><span class="badge <%= lib.riskPill(p.risk) %>"><%= p.risk %></span><% } %></td>
-      <td data-value="<%= (p.risk_category || '').toLowerCase() %>"><%= p.risk_category || '' %></td>
-      <td data-value="<%= p.plant_id ? lib.unitCode(p.plant_id).toLowerCase() : '' %>"><%= p.plant_id ? lib.unitCode(p.plant_id) : '' %></td>
-      <td data-value="<%= (p.schedule || '').toLowerCase() %>"><%= p.schedule || '' %></td>
+      <td><%= p.l1_process %></td>
+      <td class="nowrap"><%= p.process_no || '' %></td>
+      <td><b><%= p.l2_process %></b></td>
+      <td><%= p.business_unit || '' %></td>
+      <td><div class="clamp"><%= p.process_description || '' %></div></td>
+      <td><div class="clamp"><%= p.key_risk || '' %></div></td>
+      <td><%= p.process_owner || '' %></td>
+      <td class="num lvl <%= liLvl(p.likelihood) %>"><%= p.likelihood ?? '' %></td>
+      <td class="num lvl <%= liLvl(p.impact) %>"><%= p.impact ?? '' %></td>
+      <td class="num lvl <%= lvl(p.risk) %>"><b><%= p.weight ?? '' %></b></td>
+      <td data-value="<%= p.risk || '' %>"><% if (p.risk) { %><span class="badge <%= lib.riskPill(p.risk) %>"><%= p.risk %></span><% } %></td>
+      <td><%= p.risk_category || '' %></td>
+      <td data-value="<%= summary %>"><span class="qsum"><% for (const q of QUARTER_ORDER) { if (!byQ[q]) continue; %><span class="qline"><span class="qchip <%= q.toLowerCase() %>"><%= q %></span><%= byQ[q].join(', ') %></span><% } %><% for (const o of other) { %><span class="qline muted"><%= o %></span><% } %></span></td>
+      <% for (const c of plantCols) { const q = s[c] || ''; %><td class="c" data-value="<%= q %>"><% if (QUARTER_ORDER.includes(q)) { %><span class="qchip <%= q.toLowerCase() %>"><%= q %></span><% } else { %><small class="muted"><%= q %></small><% } %></td><% } %>
     </tr>
   <% } %>
   </tbody>
 </table></div>
 
+<% if (docs.length) { %>
+<section class="card">
+  <div class="card-head"><div><h2>Uploaded plan files · FY <%= lib.fyLabel(fy) %></h2><p class="card-sub">The audit plan exactly as it was uploaded · open it in the browser or download the original</p></div></div>
+  <ul class="tasks"><% for (const d of docs) { %><li style="display:flex;align-items:center;gap:8px">
+    <a style="flex:1" href="/plans/documents/<%= d.id %>"><span class="badge <%= d.kind === 'Word' ? 'b-info' : 'b-ok' %>"><%= d.kind %></span><span><%= d.original_name %> · <span class="muted"><%= lib.fmtDateTime(d.uploaded_at) %> by <%= lib.user(d.uploaded_by)?.name || '' %> · <%= d.rows || 0 %> rows</span></span><%- icon('eye', 'go') %></a>
+    <a class="btn sm secondary" href="/plans/documents/<%= d.id %>/download"><%- icon('download') %>Download</a></li><% } %></ul>
+</section>
+<% } %>
+
 <% if (head) { %>
 <dialog class="modal" id="upload-plan" aria-labelledby="up-h">
   <form method="post" action="/plans/upload?_csrf=<%= csrf %>" enctype="multipart/form-data" data-progress>
-    <div class="modal-h"><div><h2 id="up-h">Upload Audit Plan</h2><p>DGPC audit plan format: L1 Process, Process No, L2 Process, Business Unit, Process Description, Key Risk To Process, Process Owner, L (1–5), I (1–5), W, Risk Rating, Risk Category, Plant, Financial Year, Schedule.</p></div><button class="modal-x" data-modal-close aria-label="Close">×</button></div>
+    <div class="modal-h"><div><h2 id="up-h">Upload Audit Plan</h2><p>Choose the <b>Annual Internal Audit Plan</b> Word file (Annexure I, .docx) or the Excel audit plan sheet (.xlsx).</p></div><button class="modal-x" data-modal-close aria-label="Close">×</button></div>
     <div class="modal-b">
-      <input type="file" name="file" accept=".xlsx" data-dropzone data-accept=".xlsx" data-max-mb="10" required>
-      <p class="hint">Rows with errors are listed and skipped; the other rows are inserted. Each error names the column, e.g. “L (Likelihood) must be a number from 1 to 5, but "High" contains letters”. W and Risk Rating are calculated from L × I when given.</p>
+      <input type="file" name="file" accept=".docx,.xlsx" data-dropzone data-accept=".docx,.xlsx" data-max-mb="20" required>
+      <div class="field" style="margin-top:12px;max-width:260px">
+        <div><label for="up-fy">Financial Year</label>
+          <select id="up-fy" name="fy"><option value="">Read from the file title</option><% for (let y = lib.fyOf(new Date()) + 1; y >= lib.fyOf(new Date()) - 2; y--) { %><option value="<%= y %>">FY <%= lib.fyLabel(y) %></option><% } %></select></div>
+      </div>
+      <label class="check" style="margin-top:10px"><input type="checkbox" name="replace" value="1"> Replace the existing plan for this year (rows are updated from the file; rows no longer in it are removed unless an Engagement Notification uses them)</label>
+      <p class="hint"><b>Word (Annexure I):</b> taken from the “Auditable Areas and Risk Ratings” table (L1, L2, Business Unit, Process Owner, W, Risk Rating, Risk Category) and the “Audit schedule” table (quarter per plant). Process No, description and key risk are filled from Process No Mapping when the L2 process matches. The whole document stays viewable under “View uploaded plan”.<br>
+      <b>Excel:</b> L1 Process, Process No, L2 Process, Business Unit, Process Description, Key Risk To Process, Process Owner, L (1–5), I (1–5), W, Risk Rating, Risk Category, Plant, Financial Year, Schedule. Rows with errors are listed and skipped.</p>
     </div>
     <div class="modal-f"><button class="btn"><%- icon('upload') %>Upload</button><button class="btn ghost" data-modal-close>Cancel</button><div class="progress" hidden><div class="bar"></div><span class="pct"></span></div></div>
   </form>

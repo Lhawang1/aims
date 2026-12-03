@@ -1,14 +1,14 @@
 <%- include('../partials/top') %>
 <% const ferr = (k) => ferrors[k] ? `<div class="err-text">${lib.rich.sanitize(ferrors[k])}</div>` : ''; %>
 <div class="page-head">
-  <div><h1><%= archived ? 'External Audit Archive' : 'External Audit Dashboard' %></h1><p class="sub">Royal and statutory audit paras, and their follow-up status</p></div>
+  <div><h1><%= archived ? 'External Audit Archive' : 'External Audit Observations Dashboard' %></h1><p class="sub">Royal Audit Authority and statutory audit paras and their status · pending ones also appear in the <a href="/followup">Pending Observation Dashboard</a></p></div>
   <div class="actions">
     <% if (!archived) { %>
       <button class="btn" type="button" data-modal-open="action">Action</button>
-      <a class="btn" href="/external/new">Generate External Audit</a>
-      <button class="btn" type="button" data-modal-open="followup">Followup Report</button>
-      <a class="back-link" href="/external?archived=1">Archive</a>
-    <% } else { %><a class="back-link" href="/external">‹ Back to dashboard</a><% } %>
+      <a class="btn" href="/external/new"><%- icon('plus') %>Add</a>
+      <button class="btn" type="button" data-modal-open="followup"><%- icon('file-text') %>Generate Report</button>
+      <a class="btn secondary" href="/external?archived=1"><%- icon('history') %>Archive</a>
+    <% } else { %><a class="btn secondary" href="/external">‹ Back to dashboard</a><% } %>
   </div>
 </div>
 <% if (report) { %><div class="banner"><span><b>Follow-up report generated</b>, saved to DMS and emailed: <%= report.title %>.</span><a class="end" href="/external/followup/<%= report.id %>/download">Download Excel</a></div><% } %>
@@ -22,22 +22,22 @@
   <% } else { %><span class="note">Action applies to the selected entries. Archived entries are hidden.</span><% } %>
 </div>
 
-<div class="table-wrap"><table data-table data-noun="entries">
+<div class="table-wrap"><table data-table data-noun="entries" data-export-name="External Audit Observations">
   <thead><tr>
-    <th data-filter="none" data-sort="none"><input type="checkbox" data-check-all="ext" aria-label="Select all on this page"></th>
-    <th data-default-sort="asc">Observation No</th><th data-placeholder="Search observation">Observation(s)</th><th data-filter="select">Auditing Org.</th>
-    <th data-filter="select">Year</th><th data-filter="select">Plant</th><th data-filter="select">Status</th><th>Para</th>
+    <th data-filter="none" data-sort="none" class="nowrap">Select All<br><input type="checkbox" data-check-all="ext" aria-label="Select all on this page"></th>
+    <th data-placeholder="Search">Para</th><th data-placeholder="Search">Observation(s)</th><th data-filter="select">Auditing Organization</th>
+    <th data-filter="select" data-default-sort="desc">Year</th><th data-filter="select">Plant</th><th data-filter="select">Status</th><th>Observation No</th>
   </tr></thead>
   <tbody>
-  <% if (!list.length) { %><tr><td colspan="8" class="empty"><%= archived ? 'The archive is empty.' : 'No external audit entries yet.' %></td></tr><% } %>
+  <% if (!list.length) { %><tr><td colspan="8" class="empty"><%= archived ? 'The archive is empty.' : 'No external audit entries yet. Click "Add".' %></td></tr><% } %>
   <% for (const e of list) { %>
     <tr>
       <td><input type="checkbox" name="ids" value="<%= e.id %>" form="extAction" data-row="ext" data-label="<%= e.ref_no %>" aria-label="Select <%= e.ref_no %>"></td>
-      <td class="nowrap"><b><%= e.ref_no %></b></td>
-      <td><a href="/external/<%= e.id %>"><%= e.observation %></a></td>
-      <td><%= e.auditing_org %></td><td><%= e.year %></td><td><%= lib.extPlantCode(e) %></td>
-      <td data-value="<%= e.status %>"><span class="badge <%= STATUS_PILL[e.status] %>"><%= e.status %></span></td>
       <td><%= e.para %></td>
+      <td><a href="/external/<%= e.id %>"><%= e.observation %></a></td>
+      <td><%= lib.AUDITING_ORG_LABEL[e.auditing_org] || e.auditing_org %></td><td><%= e.year %></td><td><%= lib.extPlantCode(e) %></td>
+      <td data-value="<%= e.status %>"><span class="badge <%= STATUS_PILL[e.status] %>"><%= e.status %></span></td>
+      <td class="nowrap"><%= e.ref_no %></td>
     </tr>
   <% } %>
   </tbody>
@@ -66,9 +66,9 @@
 <dialog class="modal sm" id="followup" aria-labelledby="fu-h" <%= open === 'followup' ? 'data-open' : '' %>>
   <form method="post" action="/external/followup">
     <input type="hidden" name="_csrf" value="<%= csrf %>">
-    <div class="modal-h"><h2 id="fu-h">Report Generation</h2><button class="modal-x" data-modal-close aria-label="Close">×</button></div>
+    <div class="modal-h"><h2 id="fu-h">Generate Report (by quarter)</h2><button class="modal-x" data-modal-close aria-label="Close">×</button></div>
     <div class="modal-b">
-      <div class="banner blue">The follow-up report covers external audit paras and internal audit observations for the chosen period. It is saved to DMS and emailed.</div>
+      <div class="banner blue">The follow-up report covers external audit paras and internal audit observations for the chosen period. It is saved to DMS and emailed. To report by Engagement Reference, use the <a href="/followup">Pending Observation Dashboard</a>.</div>
       <div class="grid g2">
         <div><label class="req" for="fu-fy">Choose Year</label><select id="fu-fy" name="fy" required><% for (const y of years) { %><option value="<%= y %>" <%= Number(fform.fy || fyNow) === y ? 'selected' : '' %>><%= lib.fyLabel(y) %></option><% } %></select><%- ferr('fy') %></div>
         <div><label class="req" for="fu-q">Choose Quarter</label><select id="fu-q" name="quarter" required><% for (const q of lib.QUARTERS) { %><option value="<%= q %>" <%= (fform.quarter || quarterNow) === q ? 'selected' : '' %>><%= q %> (<%= lib.QUARTER_MONTHS[q] %>)</option><% } %></select>

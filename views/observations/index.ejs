@@ -10,15 +10,19 @@
 <% if (created) { %><div class="banner"><span><b><%= created.kind %> report generated</b> and emailed: <%= created.title %>.</span><a class="end" href="/observations/reports/<%= created.id %>/download">Download PDF</a></div><% } %>
 
 <div class="table-wrap"><table data-table data-noun="entries">
-  <thead><tr><th data-default-sort="asc">ID</th><th>Source PAC</th><th data-filter="select">Plant</th><th data-placeholder="Search heading">Heading</th><th data-filter="select" data-all="1">Draft report</th><th data-filter="select" data-all="1">Stage</th><th data-filter="select" data-all="1">Status</th></tr></thead>
+  <thead><tr><th data-default-sort="asc">ID</th><th>Source PAC</th><th data-filter="select">Plant</th><th data-placeholder="Search heading">Heading</th><th data-extra>From Date</th><th data-extra>To Date</th><th data-filter="select" data-all="1">Draft report</th><th data-filter="date">Draft Rpt Date</th><th data-filter="date">Final Rpt Date</th><th data-filter="select" data-all="1">Stage</th><th data-filter="select" data-all="1">Status</th></tr></thead>
   <tbody>
-  <% if (!list.length) { %><tr><td colspan="7" class="empty">Nothing yet. Observations appear here when the Audit Head sends a PAC Analysis draft.</td></tr><% } %>
+  <% if (!list.length) { %><tr><td colspan="11" class="empty">Nothing yet. Observations appear here when the Audit Head sends a PAC Analysis draft.</td></tr><% } %>
   <% for (const o of list) { %>
     <tr>
       <td class="nowrap"><b><a href="/observations/<%= o.id %>"><%= o.ref_no %></a></b></td>
       <td class="nowrap"><a href="/pacs/<%= o.pac_id %>"><%= o.pac.pac_no %></a></td>
       <td><%= lib.unitName(o.plant_id) %></td><td><%= o.title %></td>
-      <% const dr = lib.draftReportOf(o); %><td data-value="<%= dr ? 'Issued' : 'Not generated' %>"><span class="badge <%= dr ? 'b-ok' : 'b-warn' %>"><%= dr ? 'Issued' : 'Not generated' %></span></td>
+      <% const dr = lib.draftReportOf(o); const fr = lib.finalReportOf(o); const en = lib.engagementOf(o.pac.notification_id); %>
+      <td class="nowrap"><%= en ? lib.isoDate(en.start_date) : '' %></td><td class="nowrap"><%= en ? lib.isoDate(en.end_date) : '' %></td>
+      <td data-value="<%= dr ? 'Issued' : 'Not generated' %>"><span class="badge <%= dr ? 'b-ok' : 'b-warn' %>"><%= dr ? 'Issued' : 'Not generated' %></span></td>
+      <td class="nowrap" data-value="<%= dr ? lib.isoDate(dr.created_at) : '' %>"><% if (dr) { %><a href="/observations/reports/<%= dr.id %>/download" title="Download Draft report"><%- icon('download') %> <%= lib.isoDate(dr.created_at) %></a><% } %></td>
+      <td class="nowrap" data-value="<%= fr ? lib.isoDate(fr.created_at) : '' %>"><% if (fr) { %><a href="/observations/reports/<%= fr.id %>/download" title="Download Final report"><%- icon('download') %> <%= lib.isoDate(fr.created_at) %></a><% } %></td>
       <td><%= lib.pacStatusLabel(o.pac) %></td>
       <td><span class="badge <%= o.status === 'Open' ? 'b-warn' : 'b-ok' %>"><%= o.status %></span></td>
     </tr>

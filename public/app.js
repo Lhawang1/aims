@@ -127,9 +127,12 @@
 
     const box = h('div', 'dt');
     wrap.parentNode.insertBefore(box, wrap);
-    const bar = h('div', 'dt-bar', `<label class="dt-len">Show <select>${[10, 25, 50, 100].map((n) => `<option ${n === st.size ? 'selected' : ''}>${n}</option>`).join('')}</select> entries</label>
-      <div class="dt-right"><button type="button" class="dt-clear">Clear filters</button><label class="dt-search">Search: <span class="dt-search-in">${ICON('search')}<input type="search" placeholder="Search all columns"></span></label></div>`);
-    if (table.dataset.toolbarExtra) bar.querySelector('.dt-len').insertAdjacentHTML('beforeend', document.querySelector(table.dataset.toolbarExtra).innerHTML);
+    const extraIdx = ths.map((t, i) => (t.hasAttribute('data-extra') ? i : -1)).filter((i) => i >= 0);
+    const bar = h('div', 'dt-bar', `<span class="dt-left"><label class="dt-len">Show <select>${[5, 10, 25, 50, 100].map((n) => `<option ${n === st.size ? 'selected' : ''}>${n}</option>`).join('')}</select> entries</label>
+      <details class="dropdown dt-export"><summary class="btn sm export-btn">${ICON('download')}Export Data</summary><div class="menu">
+        <button type="button" data-export="xlsx">${ICON('download')}Excel</button><button type="button" data-export="csv">${ICON('file-text')}CSV</button><button type="button" data-export="print">${ICON('file-text')}Print</button></div></details></span>
+      <div class="dt-right">${extraIdx.length ? `<button type="button" class="btn sm secondary dt-more" aria-pressed="false">Show all fields (+${extraIdx.length})</button>` : ''}<button type="button" class="dt-clear">Clear filters</button><label class="dt-search">Search: <span class="dt-search-in">${ICON('search')}<input type="search" placeholder="Search all columns"></span></label></div>`);
+    if (table.dataset.toolbarExtra) bar.querySelector('.dt-left').insertAdjacentHTML('beforeend', document.querySelector(table.dataset.toolbarExtra).innerHTML);
     box.append(bar, wrap);
     const foot = h('div', 'dt-foot');
     box.append(foot);
@@ -236,7 +239,103 @@
     }
     foot.addEventListener('click', (e) => { const b = e.target.closest('.pg'); if (b && !b.disabled) { st.page = Number(b.dataset.p); render(); } });
     render();
+
+    // Compact view: columns marked data-extra stay hidden until "Show all fields".
+    if (extraIdx.length) {
+      const mark = (tr) => extraIdx.forEach((i) => tr.cells[i]?.classList.add('x-col'));
+      Array.from(table.tHead.rows).forEach(mark); rows.forEach(mark);
+      const key = `aims:allfields:${location.pathname}`;
+      const btn = $('.dt-more', bar);
+      const set = (on) => {
+        table.classList.toggle('dt-compact', !on);
+        btn.setAttribute('aria-pressed', String(on));
+        btn.textContent = on ? 'Show fewer fields' : `Show all fields (+${extraIdx.length})`;
+        try { localStorage.setItem(key, on ? '1' : '0'); } catch { /* private mode */ }
+      };
+      let saved = null; try { saved = localStorage.getItem(key); } catch { /* ignore */ }
+      set(saved === '1');
+      btn.addEventListener('click', () => set(table.classList.contains('dt-compact')));
+    }
+
+    // Export Data: Excel / CSV / Print of every row that passes the current filters and sort (all pages).
+    const exportCols = ths.map((t, i) => ({ i, name: t.textContent.replace(/\s+/g, ' ').trim() }))
+      .filter((c) => c.name && ths[c.i].dataset.export !== 'none' && !ths[c.i].querySelector('input[type=checkbox]'));
+    const textOf = (td) => {
+      if (!td) return '';
+      if (td.dataset.export !== undefined) return td.dataset.export;
+      const parts = [];
+      const walkNodes = (n) => n.childNodes.forEach((c) => {
+        if (c.nodeType === 3) parts.push(c.nodeValue);
+        else if (c.nodeType === 1 && !['BUTTON', 'SCRIPT', 'TEMPLATE', 'SELECT', 'INPUT'].includes(c.tagName)) { parts.push(' '); walkNodes(c); parts.push(' '); }
+      });
+      walkNodes(td);
+      return parts.join('').replace(/\s+/g, ' ').trim();
+    };
+    const passes = (r) => {
+      for (let i = 0; i < st.f.length; i++) {
+        if (!st.f[i]) continue;
+        const v = cellValue(r, i).toLowerCase();
+        if (ths[i].dataset.filter === 'select' ? v !== st.f[i] : !v.includes(st.f[i])) return false;
+      }
+      return !st.q || r.textContent.toLowerCase().includes(st.q);
+    };
+    // body.rows is already in the current sort order (render() re-appends rows sorted).
+    const currentRows = () => Array.from(body.rows).filter((r) => rows.includes(r) && passes(r)).map((r) => exportCols.map((c) => textOf(r.cells[c.i])));
+    const title = table.dataset.exportName || document.querySelector('.page-head h1')?.textContent.trim() || document.title;
+    const fileBase = `${title.replace(/[^\w\- ]+/g, '').trim().replace(/\s+/g, '_') || 'export'}_${new Date().toISOString().slice(0, 10)}`;
+    const exportMenu = $('.dt-export', bar);
+    exportMenu.addEventListener('click', (e) => {
+      const b = e.target.closest('[data-export]'); if (!b) return;
+      exportMenu.open = false;
+      const headers = exportCols.map((c) => c.name);
+      const data = currentRows();
+      if (b.dataset.export === 'csv') {
+        const q = (v) => (/[",\n\r]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v);
+        const csv = '﻿' + [headers, ...data].map((r) => r.map((v) => q(String(v))).join(',')).join('\r\n');
+        const a = h('a'); a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' })); a.download = `${fileBase}.csv`;
+        document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.parentNode?.removeChild(a); }, 500);
+      } else if (b.dataset.export === 'xlsx') {
+        const f = h('form'); f.method = 'post'; f.action = '/export/table'; f.hidden = true;
+        const add = (n, v) => { const i = h('input'); i.type = 'hidden'; i.name = n; i.value = v; f.appendChild(i); };
+        add('_csrf', document.querySelector('meta[name="csrf-token"]')?.content || '');
+        add('payload', JSON.stringify({ title, file: fileBase, headers, rows: data }));
+        document.body.appendChild(f); f.submit(); setTimeout(() => f.parentNode?.removeChild(f), 1000);
+      } else printTable(title, headers, data);
+    });
+
+    // Row details: click a row to see every field, including the hidden ones.
+    if (table.hasAttribute('data-row-details')) {
+      table.classList.add('rows-clickable');
+      body.addEventListener('click', (e) => {
+        if (e.target.closest('a,button,input,select,label,textarea,summary')) return;
+        const tr = e.target.closest('tr'); if (!tr || !rows.includes(tr)) return;
+        let d = $('#dt-details');
+        if (!d) { d = h('dialog', 'modal', ''); d.id = 'dt-details'; document.body.appendChild(d); d.addEventListener('click', (ev) => { if (ev.target === d) d.close(); }); }
+        const items = ths.map((t, i) => ({ k: t.textContent.trim(), cell: tr.cells[i] })).filter((x) => x.k && x.cell && !x.cell.querySelector('input[type=checkbox]'));
+        const headIdx = ths.findIndex((t) => /l2|title|heading/i.test(t.textContent));
+        d.innerHTML = `<div class="modal-h"><h2>${escapeHtml(textOf(tr.cells[headIdx >= 0 ? headIdx : 0]) || 'Details')}</h2><button class="modal-x" data-modal-close aria-label="Close">×</button></div>
+          <div class="modal-b"><dl class="details-list">${items.map((x) => `<dt>${escapeHtml(x.k)}</dt><dd>${x.cell.innerHTML.trim() || '<span class="muted">—</span>'}</dd>`).join('')}</dl></div>
+          <div class="modal-f end"><button class="btn ghost" data-modal-close>Close</button></div>`;
+        d.showModal();
+      });
+    }
   }
+
+  function printTable(title, headers, data) {
+    const frame = h('iframe'); frame.style.cssText = 'position:fixed;width:0;height:0;border:0;right:0;bottom:0';
+    document.body.appendChild(frame);
+    const doc = frame.contentDocument;
+    doc.open();
+    doc.write(`<!doctype html><html><head><meta charset="utf-8"><title>${escapeHtml(title)}</title><style>
+      body{font:12px/1.4 Arial,Helvetica,sans-serif;color:#111;margin:18px} h1{font-size:16px;margin:0 0 4px} p{margin:0 0 12px;color:#555}
+      table{border-collapse:collapse;width:100%} th,td{border:1px solid #999;padding:4px 6px;text-align:left;vertical-align:top} th{background:#e8efe9}
+      @page{size:landscape;margin:12mm}</style></head><body><h1>${escapeHtml(title)}</h1><p>Druk Green Power Corporation · AIMS · printed ${escapeHtml(new Date().toLocaleString())}</p>
+      <table><thead><tr>${headers.map((x) => `<th>${escapeHtml(x)}</th>`).join('')}</tr></thead><tbody>${data.map((r) => `<tr>${r.map((v) => `<td>${escapeHtml(v)}</td>`).join('')}</tr>`).join('') || `<tr><td colspan="${headers.length}">No data available in table</td></tr>`}</tbody></table></body></html>`);
+    doc.close();
+    setTimeout(() => { frame.contentWindow.focus(); frame.contentWindow.print(); setTimeout(() => frame.parentNode?.removeChild(frame), 1000); }, 150);
+  }
+  // Uploaded audit plan: print just the document.
+  $$('[data-print-doc]').forEach((b) => b.addEventListener('click', () => window.print()));
   $$('table[data-table]').forEach(enhanceTable);
 
   // ───────── row selection + selection bar ─────────

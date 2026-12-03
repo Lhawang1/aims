@@ -74,7 +74,7 @@ function requireLogin(req, res, next) {
  * Plant Heads only give the Plant Head Response and apply for their own clearance; every other page is refused.
  * (Files attached to the observations they respond to stay reachable through /attachments, which checks access itself.)
  */
-const PLANT_HEAD_PATHS = ['/responses/plant_head', '/clearance', '/attachments', '/account', '/logout'];
+const PLANT_HEAD_PATHS = ['/responses/plant_head', '/clearance', '/attachments', '/account', '/logout', '/export'];
 function plantHeadGate(req, res, next) {
   if (req.user?.role !== 'PLANT_HEAD') return next();
   const p = req.path;
