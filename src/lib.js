@@ -7,6 +7,7 @@ const ROLES = {
   AUDIT_HEAD: 'Internal Auditor Head',
   AUDITOR: 'Auditor',
   PLANT_HEAD: 'Plant Head',
+  FINANCE_HEAD: 'Finance Head',
   ADMIN: 'System Admin',
   EMPLOYEE: 'Employee',
 };
@@ -25,7 +26,7 @@ const NOTIFICATION_STATUSES = ['Draft', 'Sent', 'In Progress', 'Completed', 'Can
 const QUARTERS = ['Q1', 'Q2', 'Q3', 'Q4'];
 const QUARTER_MONTHS = { Q1: 'Jul – Sep', Q2: 'Oct – Dec', Q3: 'Jan – Mar', Q4: 'Apr – Jun' };
 const CLEARANCE_PURPOSES = ['Promotion', 'Deputation', 'Transfer', 'Retirement', 'Resignation', 'Study Leave', 'Other'];
-const STAGE_LABEL = { direct: 'Direct Accountability', supervisory: 'Supervisory Accountability', plant_head: 'Plant Head', responded: 'All responses received' };
+const STAGE_LABEL = { direct: 'Direct Accountability', supervisory: 'Supervisory Accountability', plant_head: 'Plant Head', audit_head: 'Audit Head Further Comment', responded: 'All responses received' };
 const ORG_LEVELS = ['dgpc', 'plant', 'department', 'division', 'unit', 'section'];
 const ORG_LABEL = { dgpc: 'DGPC', plant: 'Plant', department: 'Department', division: 'Division', unit: 'Unit', section: 'Section' };
 const ORG_PARENT = { plant: 'dgpc', department: 'plant', division: 'department', unit: 'division', section: 'unit' };
@@ -54,6 +55,11 @@ function numberError(value, label, { min, max, integer = true, required = true }
   if ((min !== undefined && n < min) || (max !== undefined && n > max)) return `${label} must be${range || ' in range'}; "${s}" is out of range.`;
   return null;
 }
+
+/** PAC order everywhere: by audit, then the priority set in Generate PAC Sequence (1 = highest), then PAC ID. */
+const pacOrder = (a, b) => (a.notification_id || 0) - (b.notification_id || 0)
+  || (a.sequence ?? 1e9) - (b.sequence ?? 1e9)
+  || String(a.pac_no || '').localeCompare(String(b.pac_no || ''), undefined, { numeric: true }) || a.id - b.id;
 
 const isEmail = (s) => typeof s === 'string' && /^[^\s@,;]+@[^\s@,;]+\.[^\s@,;]+$/.test(s.trim());
 const splitEmails = (s) => String(s || '').split(/[,;\s]+/).map((x) => x.trim()).filter(Boolean);
@@ -138,6 +144,33 @@ function plantOfUnit(id) {
 }
 const processByNo = (no) => db.processes.findOne((p) => p.process_no.toLowerCase() === String(no || '').trim().toLowerCase());
 const analysisOf = (pacId) => db.pac_analysis.findOne((a) => a.pac_id === Number(pacId)) || null;
+// ---- Engagement reference: one engagement notification = one audit, e.g. "KHP-2026(01/10/2025 - 31/10/2026)" ----
+const dmy = (d) => { const s = String(d || '').slice(0, 10); return /^\d{4}-\d{2}-\d{2}$/.test(s) ? s.split('-').reverse().join('/') : ''; };
+/** Plant code + year of the end date ("KHP-2026"); a second engagement for the same plant and year gets "-2", and so on. */
+function engagementNo(n) {
+  if (!n) return '';
+  const key = (x) => `${unitCode(x.plant_id) || 'DGPC'}-${String(x.end_date || x.start_date || '').slice(0, 4) || x.fy}`;
+  const k = key(n);
+  const before = db.notifications.count((x) => x.id < n.id && key(x) === k);
+  return before ? `${k}-${before + 1}` : k;
+}
+const engagementLabel = (n) => (n ? `${engagementNo(n)}(${dmy(n.start_date)} - ${dmy(n.end_date)})` : '');
+const engagementOf = (notificationId) => (notificationId ? db.notifications.get(notificationId) : null);
+
+/** The Draft report that opened responses for an observation (newest first), or null if none has been generated yet. */
+function draftReportOf(o) {
+  if (!o) return null;
+  const list = db.reports.find((r) => r.kind === 'Draft' && (JSON.parse(r.params_json || '{}').observation_ids || []).includes(o.id));
+  return list.sort((a, b) => b.id - a.id)[0] || null;
+}
+/** Responses can be given only after a Draft report including the observation has been generated. */
+const draftGenerated = (o) => Boolean(o && (o.draft_sent_at || draftReportOf(o)));
+/** Finance Head(s) who receive the Draft report: the plant's own Finance Head, else every Finance Head. */
+function financeHeadsFor(plantId) {
+  const all = db.users.find((u) => u.active && u.role === 'FINANCE_HEAD');
+  const own = all.filter((u) => u.plant_id === Number(plantId));
+  return own.length ? own : all;
+}
 const observationOfPac = (pacId) => db.observations.findOne((o) => o.pac_id === Number(pacId)) || null;
 
 /** Open observations where the user is named in any accountability (FR-E3). */
@@ -158,12 +191,13 @@ function openAccountabilities(userId) {
 
 /** Human status for a PAC as shown on the PAC Analysis screens. */
 function pacStatusLabel(p) {
-  if (p.status === 'Analysis') return 'Pending Plant Head Analysis';
+  if (p.status === 'Analysis') return 'Pending Audit Head Analysis';
   if (p.status === 'Observation') {
     const o = observationOfPac(p.id);
     if (!o) return 'Observation';
     if (o.status === 'Closed') return 'Closed';
-    return { direct: 'Pending Response Of Direct Accountability', supervisory: 'Pending Response Of Supervisory Accountability', plant_head: 'Pending Response Of Plant Head', responded: 'All Responses Received' }[o.stage];
+    if (o.stage === 'direct' && !draftGenerated(o)) return 'Awaiting Draft Report';
+    return { direct: 'Pending Response Of Direct Accountability', supervisory: 'Pending Response Of Supervisory Accountability', plant_head: 'Pending Response Of Plant Head', audit_head: 'Pending Audit Head Further Comment', responded: 'Completed' }[o.stage];
   }
   return p.status;
 }
@@ -204,10 +238,11 @@ const initials = (name) => String(name || '').split(/\s+/).map((w) => w[0]).filt
 module.exports = {
   ROLES, AUDIT_STAFF, ROOT_CAUSE_TYPES, RISK3, CLIENT_RESPONSES, DISPOSITIONS, FINDING_TYPES, AUDITING_ORGS, AUDITING_ORG_LABEL,
   EXTERNAL_STATUSES, NOTIFICATION_STATUSES, QUARTERS, QUARTER_MONTHS, CLEARANCE_PURPOSES, STAGE_LABEL, ORG_LEVELS, ORG_LABEL, ORG_PARENT,
-  validateEmpId, numberError, isEmail, splitEmails, weightOf, matrixRisk, riskPill,
+  validateEmpId, numberError, pacOrder, isEmail, splitEmails, weightOf, matrixRisk, riskPill,
   fyOf, fyLabel, fyShort, parseFy, quarterRange, quarterOfDate, trail,
   user, unit, unitName, unitCode, ALL_PLANTS_LABEL, extPlantName, extPlantCode, fullName, userName, plants, units, activeUsers, usersByRole, plantHeadOf, plantOwners, plantOfUnit,
-  processByNo, analysisOf, observationOfPac, openAccountabilities, pacStatusLabel,
+  dmy, engagementNo, engagementLabel, engagementOf,
+  processByNo, analysisOf, observationOfPac, draftReportOf, draftGenerated, financeHeadsFor, openAccountabilities, pacStatusLabel,
   fmtDate, fmtDateTime, isoDate, fmtSize, toInputDate, pad3, matches, inRange, asArray, safePath, initials,
   rich,
 };

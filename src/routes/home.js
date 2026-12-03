@@ -14,7 +14,7 @@ const { App: DashboardApp } = require('../ssr/Dashboard');
 
 /** JSON that is safe inside <script type=application/json>: no </script>, <!--, or line separators can break out. */
 const scriptJson = (v) => JSON.stringify(v).replace(/[<>&\u2028\u2029]/g, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`);
-const canSeeDashboard = (u) => access.isStaff(u) || u.role === 'PLANT_HEAD';
+const canSeeDashboard = (u) => access.isStaff(u);
 
 router.get('/login', (req, res) => {
   if (req.user) return res.redirect('/');
@@ -60,6 +60,8 @@ router.post('/account/password', requireLogin, (req, res) => {
 
 router.get('/', requireLogin, (req, res) => {
   const u = req.user;
+  // Plant Heads only give the Plant Head Response (and apply for clearance), so that is their home page.
+  if (u.role === 'PLANT_HEAD') return res.redirect('/responses/plant_head');
   const tasks = [];
   const add = (count, label, href) => count && tasks.push({ count, label, href });
 
@@ -67,18 +69,17 @@ router.get('/', requireLogin, (req, res) => {
     add(db.pacs.count((p) => p.status === 'Issued' && !p.archived), 'PACs awaiting your review', '/pacs');
     add(db.clearances.count((c) => c.status === 'Pending'), 'Audit clearance applications to review', '/clearance/admin');
     add(db.email_log.count((e) => e.status === 'Failed'), 'Emails that failed to send', '/emails?status=Failed');
-    add(db.observations.count((o) => o.status === 'Open' && o.stage === 'responded'), 'Observations with all responses, ready to close', '/observations?stage=responded');
+    add(db.pacs.count((p) => p.status === 'Analysis' && !p.archived), 'PACs waiting for your analysis', '/analysis');
+    add(db.observations.count((o) => o.status === 'Open' && !lib.draftGenerated(o)), 'Observations waiting for a Draft report', '/observations');
+    add(db.observations.count((o) => o.status === 'Open' && o.stage === 'audit_head'), 'Responses waiting for your further comment', '/responses/audit_head');
+    add(db.observations.count((o) => o.status === 'Open' && o.stage === 'responded'), 'Completed observations in Result and Conclusion', '/observations');
   }
   if (access.isStaff(u)) {
     add(db.pacs.count((p) => p.created_by === u.id && p.status === 'Draft' && !p.archived), 'Your draft PACs', '/pacs');
-    add(db.pacs.count((p) => p.status === 'Analysis' && !p.archived), 'PACs in analysis', '/analysis');
-  }
-  if (u.role === 'PLANT_HEAD') {
-    add(db.pacs.count((p) => p.status === 'Analysis' && !p.archived && access.isPlantHeadFor(u, p.plant_id) && !lib.analysisOf(p.id)?.likelihood),
-      'PACs waiting for your risk analysis and accountability', '/analysis');
+    if (u.role === 'AUDITOR') add(db.pacs.count((p) => p.status === 'Analysis' && !p.archived), 'PACs in analysis (Audit Head)', '/analysis');
   }
   for (const stage of ['direct', 'supervisory', 'plant_head']) {
-    const n = db.observations.count((o) => o.status === 'Open' && o.stage === stage && access.accountableStage(u, o).includes(stage));
+    const n = db.observations.count((o) => o.status === 'Open' && o.stage === stage && lib.draftGenerated(o) && access.accountableStage(u, o).includes(stage));
     add(n, `Management responses due from you (${lib.STAGE_LABEL[stage]})`, `/responses/${stage}`);
   }
   const myClearances = db.clearances.find((c) => c.user_id === u.id).sort((a, b) => b.created_at.localeCompare(a.created_at)).slice(0, 3);

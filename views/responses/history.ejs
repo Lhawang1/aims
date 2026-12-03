@@ -1,0 +1,33 @@
+<%- include('../partials/top') %>
+<div class="page-head">
+  <div><h1>Response History</h1><p class="sub">Every response submitted and every edit made to an earlier response · visible to the Audit Head only</p></div>
+  <% if (observation) { %><div class="actions"><a class="back-link" href="/responses/history">‹ All observations</a></div><% } %>
+</div>
+<% if (observation) { %><div class="banner"><span>Showing <b><%= observation.ref_no %></b> only.</span></div><% } %>
+<div class="table-wrap"><table data-table data-noun="entries">
+  <thead><tr>
+    <th data-filter="date" data-default-sort="desc">When</th><th>Observation</th><th>PAC ID</th>
+    <th data-filter="select">Response</th><th data-filter="select">Action</th><th data-filter="select">By</th><th data-filter="none">Text</th>
+  </tr></thead>
+  <tbody>
+  <% if (!list.length) { %><tr><td colspan="7" class="empty">No responses recorded yet.</td></tr><% } %>
+  <% for (const h of list) { %>
+    <tr>
+      <td class="nowrap" data-value="<%= h.at %>"><%= lib.fmtDateTime(h.at) %></td>
+      <td class="nowrap"><a href="/responses/history?observation=<%= h.observation_id %>"><%= h.o.ref_no %></a></td>
+      <td class="nowrap"><%= h.pac.pac_no %></td>
+      <td><%= SHORT[h.response_stage] %></td>
+      <td><span class="badge <%= h.action === 'Edited' ? 'b-warn' : 'b-ok' %>"><%= h.action %></span></td>
+      <td><%= lib.userName(h.by_user_id) %> <span class="muted sm">(<%= SHORT[h.by_stage] %>)</span></td>
+      <td>
+        <% if (h.action === 'Edited') { %>
+          <details><summary>Before → After</summary>
+            <div class="sm muted">Before</div><div class="readbox rich"><%- lib.rich.sanitize(h.old_comment) %></div>
+            <div class="sm muted">After</div><div class="readbox rich"><%- lib.rich.sanitize(h.new_comment) %></div></details>
+        <% } else { %><details><summary>View</summary><div class="readbox rich"><%- lib.rich.sanitize(h.new_comment) %></div></details><% } %>
+      </td>
+    </tr>
+  <% } %>
+  </tbody>
+</table></div>
+<%- include('../partials/bottom') %>

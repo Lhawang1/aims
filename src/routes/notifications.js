@@ -1,6 +1,6 @@
 'use strict';
 /**
- * Audit Notifications (Figma "Audit Notifications" + "Generate Audit Notification" modal).
+ * Engagement Notifications (Figma "Audit Notifications"): each one is an audit engagement with an Engagement Reference, e.g. KHP-2026(01/10/2025 - 31/10/2026).
  * A notification is one audit engagement: plant, financial year, dates, auditor and the processes to audit.
  * Status: Draft → Sent → In Progress (a PAC is raised) → Completed; or Cancelled.
  */
@@ -12,7 +12,7 @@ const lib = require('../lib');
 const files = require('../files');
 const mailer = require('../mailer');
 const reports = require('../reports');
-const { flash, requireRole, notFound } = require('../middleware');
+const { flash, requireRole, notFound, engagement } = require('../middleware');
 
 const staff = requireRole('AUDIT_HEAD', 'AUDITOR');
 const head = requireRole('AUDIT_HEAD');
@@ -32,10 +32,12 @@ function list() {
 }
 
 function renderPage(req, res, extra = {}) {
-  const rows = list();
+  const all = list();
+  const eng = engagement(req, res, all.filter((n) => n.status !== 'Cancelled'));
+  const rows = all.filter((n) => !eng || n.id === eng);
   const count = (s) => rows.filter((n) => n.live === s).length;
   const kpis = [
-    { label: 'Total notifications', value: rows.length, dot: '#94a3b8' },
+    { label: 'Total engagements', value: rows.length, dot: '#94a3b8' },
     { label: 'Sent', value: count('Sent'), dot: '#1f4e9c' },
     { label: 'In progress', value: count('In Progress'), dot: '#0d9488' },
     { label: 'Completed', value: count('Completed'), dot: '#15803d' },
@@ -46,7 +48,7 @@ function renderPage(req, res, extra = {}) {
   const planProcs = db.audit_plans.all().sort((a, b) => a.process_no.localeCompare(b.process_no, undefined, { numeric: true }));
   const clearances = db.clearances.find((c) => c.status === 'Pending');
   res.render('notifications/index', {
-    title: 'Audit Notifications', rows, kpis, STATUS_PILL, fyNow, auditors, planProcs, clearances,
+    title: 'Engagement Notification Dashboard', rows, kpis, STATUS_PILL, fyNow, auditors, planProcs, clearances,
     years: [fyNow - 1, fyNow, fyNow + 1], form: extra.form || { fy: fyNow }, errors: extra.errors || [], open: extra.open || null,
     justSent: req.query.sent ? db.notifications.get(req.query.sent) : null,
   });
@@ -84,7 +86,7 @@ async function send(n, userId) {
   const to = [...owners.map((u) => u.email), auditor?.email].filter(Boolean);
   n = db.notifications.update(n.id, { status: 'Sent', generated_at: now(), letter_path: letter, recipients: to.join(', '), updated_at: now() });
   mailer.queue({
-    to, subject: `Audit Engagement Notification #${n.id}: ${lib.unitName(n.plant_id)} (${lib.fyLabel(n.fy)})`,
+    to, subject: `Audit Engagement Notification ${lib.engagementLabel(n)}: ${lib.unitName(n.plant_id)}`,
     text: `Dear Sir/Madam,\n\nThe Internal Audit Department will audit ${lib.unitName(n.plant_id)} from ${lib.fmtDate(n.start_date)} to ${lib.fmtDate(n.end_date)} as per the approved ${lib.fyLabel(n.fy)} audit plan.\n\nAuditor: ${auditor?.name || ''}\nProcesses: ${(n.process_nos || []).join(', ') || 'As per audit plan'}${n.remarks ? `\nRemarks: ${n.remarks}` : ''}\n\nPlease make the relevant records and staff available. The engagement letter is attached.\n\nHead, Internal Audit\n${config.appUrl}`,
     attachments: [{ filename: `Audit_Notification_${n.id}.pdf`, path: letter }], relatedType: 'notification', relatedId: n.id, userId,
   });
@@ -100,7 +102,7 @@ router.post('/', head, files.signature, async (req, res) => {
   let n = db.notifications.insert({ ...d, status: 'Draft', recipients: null, letter_path: null,
     signature_path: req.file ? files.storedPath(req.file.filename) : null, generated_at: null, created_by: req.user.id, created_at: now(), updated_at: now() });
   lib.trail(req.user.id, 'notification_created', 'notification', n.id, d);
-  if (req.body.action === 'draft') { flash(req, 'success', `Notification #${n.id} saved as draft.`); return res.redirect('/notifications'); }
+  if (req.body.action === 'draft') { flash(req, 'success', `Engagement Notification ${lib.engagementLabel(n)} saved as draft.`); return res.redirect('/notifications'); }
   n = await send(n, req.user.id);
   res.redirect(`/notifications?sent=${n.id}`);
 });
@@ -119,7 +121,7 @@ router.post('/:id/cancel', head, (req, res) => {
   if (db.pacs.count((p) => p.notification_id === n.id && !p.archived)) { flash(req, 'error', 'This audit already has PACs, so it cannot be cancelled.'); return res.redirect('/notifications'); }
   db.notifications.update(n.id, { status: 'Cancelled', updated_at: now() });
   lib.trail(req.user.id, 'notification_cancelled', 'notification', n.id);
-  flash(req, 'success', `Notification #${n.id} cancelled.`);
+  flash(req, 'success', `Engagement Notification ${lib.engagementLabel(n)} cancelled.`);
   res.redirect('/notifications');
 });
 

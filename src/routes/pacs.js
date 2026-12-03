@@ -11,7 +11,7 @@ const exporter = require('../exporter');
 const reports = require('../reports');
 const fs = require('fs');
 const path = require('path');
-const { flash, requireRole, forbidden, notFound } = require('../middleware');
+const { flash, requireRole, forbidden, notFound, engagement, sentEngagements } = require('../middleware');
 
 const staff = requireRole('AUDIT_HEAD', 'AUDITOR');
 const S = lib.rich.sanitize;
@@ -24,8 +24,9 @@ function rows(u) {
 }
 
 function dashboard(req, res, extra = {}) {
+  const eng = engagement(req, res, sentEngagements());
   res.render('pacs/index', {
-    title: 'PAC Dashboard', list: rows(req.user), notificationOf, attachmentsOf: (id) => files.attachmentsOf('pac', id),
+    title: 'PAC Dashboard', list: rows(req.user).filter((p) => !eng || p.notification_id === eng), notificationOf, attachmentsOf: (id) => files.attachmentsOf('pac', id),
     generated: db.reports.find((r) => r.kind === 'PAC Draft').sort((a, b) => b.id - a.id).slice(0, 8),
     created: req.query.report ? db.reports.get(req.query.report) : null,
     form: extra.form || {}, errors: extra.errors || {}, warning: extra.warning || null, open: extra.open || null,
@@ -33,31 +34,41 @@ function dashboard(req, res, extra = {}) {
 }
 router.get('/', staff, (req, res) => dashboard(req, res));
 
-// ---- Draft PAC report: the PACs of one plant raised in a date range, as one PDF saved to the DMS ----
-router.post('/reports', staff, async (req, res) => {
-  const form = { plant_id: req.body.plant_id, from: req.body.from, to: req.body.to, include_drafts: req.body.include_drafts ? '1' : '' };
-  const errors = {};
-  if (!form.plant_id) errors.plant_id = 'Choose a plant.';
-  if (!form.from) errors.from = 'Select the from date.';
-  if (!form.to) errors.to = 'Select the to date.';
-  else if (form.from && form.to < form.from) errors.to = 'To Date must be on or after From date.';
-  if (Object.keys(errors).length) return dashboard(req, res, { form, errors, open: 'pac-draft-report' });
-  const list = rows(req.user)
-    .filter((p) => String(p.plant_id) === String(form.plant_id) && lib.inRange(p.created_at, form.from, form.to) && (form.include_drafts || p.status !== 'Draft'))
-    .sort((a, b) => a.id - b.id);
-  if (!list.length) {
-    return dashboard(req, res, { form, open: 'pac-draft-report',
-      warning: `No PACs were found for ${lib.unitName(form.plant_id)} between ${lib.isoDate(form.from)} and ${lib.isoDate(form.to)}${form.include_drafts ? '' : ' (drafts excluded)'}. No report was created.` });
-  }
-  const file = await reports.pacDraftReport(list, { plant_id: Number(form.plant_id), from: form.from, to: form.to });
-  const rep = db.reports.insert({
-    kind: 'PAC Draft', title: `Draft PAC report · ${lib.unitName(form.plant_id)} · ${form.from} to ${form.to}`,
-    params_json: JSON.stringify({ ...form, pac_ids: list.map((p) => p.id) }),
-    file_path: file, file_name: path.basename(file), created_by: req.user.id, created_at: now(),
+// ---- Generate PAC Sequence: arrange an audit's PACs by priority (waterfall, 1 = highest) ----
+function sequenceAudits() {
+  const ids = new Set(db.pacs.find((p) => !p.archived && p.status !== 'Draft' && p.notification_id).map((p) => p.notification_id));
+  return db.notifications.find((n) => ids.has(n.id)).sort((a, b) => b.id - a.id);
+}
+const sequencePacs = (nid) => db.pacs.find((p) => !p.archived && p.status !== 'Draft' && p.notification_id === nid).sort(lib.pacOrder);
+
+router.get('/sequence', staff, (req, res) => {
+  const audits = sequenceAudits();
+  const nid = engagement(req, res, audits, { required: true });
+  const n = audits.find((x) => x.id === nid) || null;
+  res.render('pacs/sequence', {
+    title: 'Generate PAC Sequence', audits, n, list: n ? sequencePacs(n.id).map((p) => ({ ...p, a: lib.analysisOf(p.id) || {}, label: lib.pacStatusLabel(p) })) : [],
+    auditLabel: (x) => `${lib.engagementLabel(x)} · ${lib.unitName(x.plant_id)}`,
   });
-  lib.trail(req.user.id, 'report_generated', 'report', rep.id, { kind: 'PAC Draft', pacs: list.length });
-  res.redirect(`/pacs?report=${rep.id}`);
 });
+
+router.post('/sequence', staff, (req, res) => {
+  const nid = Number(req.body.n);
+  const pacs = sequencePacs(nid);
+  const order = lib.asArray(req.body.order).map(Number);
+  const known = new Set(pacs.map((p) => p.id));
+  if (!pacs.length || order.length !== pacs.length || new Set(order).size !== order.length || order.some((id) => !known.has(id))) {
+    flash(req, 'error', 'The PAC list changed while you were arranging it. Reload the page and try again.');
+    return res.redirect(`/pacs/sequence?eng=${nid}`);
+  }
+  order.forEach((id, i) => db.pacs.update(id, { sequence: i + 1, sequenced_by: req.user.id, sequenced_at: now() }));
+  lib.trail(req.user.id, 'pac_sequence_saved', 'notification', nid, { order: order.map((id) => db.pacs.get(id)?.pac_no) });
+  flash(req, 'success', `PAC sequence saved: ${order.length} PAC(s) in priority order.`);
+  res.redirect(`/pacs/sequence?eng=${nid}`);
+});
+
+// ---- Draft PAC report: the PACs of one plant raised in a date range, as one PDF saved to the DMS ----
+// Draft PAC reports are no longer generated here: the draft report is emailed from PAC Analysis (Send Draft),
+// and Draft / Final reports are made in Result and Conclusion. Old files stay downloadable.
 router.get('/reports/:id/download', staff, (req, res) => {
   const r = db.reports.get(req.params.id);
   if (!r || r.kind !== 'PAC Draft' || !fs.existsSync(r.file_path)) return notFound(res, 'The report file is missing from the DMS folder.');
@@ -151,13 +162,13 @@ function validate(d, issuing) {
   if (!d.plant_id) e.push('Plant is required.');
   if (d.notification_id) {
     const n = db.notifications.get(d.notification_id);
-    if (!n || ['Draft', 'Cancelled'].includes(n.status)) e.push('Choose a sent audit notification.');
+    if (!n || ['Draft', 'Cancelled'].includes(n.status)) e.push('Choose a sent engagement (Engagement Reference).');
     else if (d.plant_id && n.plant_id !== d.plant_id) e.push('Plant must match the plant of the audit notification.');
   }
   if (d.division_id && lib.plantOfUnit(d.division_id)?.id !== d.plant_id) e.push('The division does not belong to the selected plant.');
   if (d.unit_id && lib.unit(d.unit_id)?.parent_id !== d.division_id) e.push('The unit does not belong to the selected division.');
   if (issuing) {
-    if (!d.notification_id) e.push('Audit notification is required.');
+    if (!d.notification_id) e.push('Engagement Reference is required.');
     if (!d.division_id) e.push('Division is required.');
     if (!d.unit_id) e.push('Unit is required.');
     if (!d.recipient_user_id) e.push('PAC Recipient is required.');
@@ -218,7 +229,8 @@ function render(res, req, p, errors = [], headErrors = []) {
 }
 
 router.get('/new', staff, (req, res) => {
-  const n = req.query.notification ? db.notifications.get(req.query.notification) : null;
+  // New PACs start in the engagement picked in the Engagement Reference selector, if any.
+  const n = db.notifications.get(req.query.notification || req.session.eng || 0) || null;
   render(res, req, { status: 'Draft', notification_id: n?.id || null, plant_id: n?.plant_id || null });
 });
 

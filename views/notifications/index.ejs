@@ -1,25 +1,25 @@
 <%- include('../partials/top') %>
 <% const head = user.role === 'AUDIT_HEAD'; const err = (k) => errors[k] ? `<div class="err-text">${lib.rich.sanitize(errors[k])}</div>` : ''; %>
 <div class="page-head">
-  <div><h1>Audit Notifications</h1><p class="sub">Notify auditors and plants of scheduled audits</p></div>
-  <% if (head) { %><div class="actions"><button class="btn" type="button" data-modal-open="generate"><%- icon('plus') %>Generate Audit Notification</button></div><% } %>
+  <div><h1>Engagement Notification Dashboard</h1><p class="sub">Notify auditors and plants of scheduled audits · each engagement gets its own Engagement Reference</p></div>
+  <% if (head) { %><div class="actions"><button class="btn" type="button" data-modal-open="generate"><%- icon('plus') %>Generate Engagement Notification</button></div><% } %>
 </div>
 
 <% if (justSent) { %>
-  <div class="banner"><span><b>Notification #<%= justSent.id %> generated.</b> Sent to <%= lib.user(justSent.auditor_id)?.name %> and the <%= lib.unitName(justSent.plant_id) %> owners.</span><a class="end" href="/notifications/<%= justSent.id %>/letter">Download PDF letter</a></div>
+  <div class="banner"><span><b>Engagement Notification <%= lib.engagementLabel(justSent) %> generated.</b> Sent to <%= lib.user(justSent.auditor_id)?.name %> and the <%= lib.unitName(justSent.plant_id) %> owners.</span><a class="end" href="/notifications/<%= justSent.id %>/letter">Download PDF letter</a></div>
 <% } %>
 
-<section class="kpis five" aria-label="Notification totals">
+<section class="kpis five" aria-label="Engagement totals">
   <% for (const k of kpis) { %><div class="kpi"><span class="kpi-l"><%= k.label %><span class="dot-r" style="background:<%= k.dot %>"></span></span><span class="kpi-n"><%= String(k.value).padStart(2, '0') %></span></div><% } %>
 </section>
 
 <div class="table-wrap"><table data-table data-filter-row="off" data-noun="entries">
-  <thead><tr><th data-default-sort="asc">ID</th><th>Plant</th><th>Financial Year</th><th>Start Date</th><th>End Date</th><th>Auditor</th><th>Generation Date</th><th>Status</th><th data-sort="none" data-filter="none"></th></tr></thead>
+  <thead><tr><th data-default-sort="asc">Engagement Reference</th><th>Plant</th><th>Financial Year</th><th>Start Date</th><th>End Date</th><th>Auditor</th><th>Generation Date</th><th>Status</th><th data-sort="none" data-filter="none"></th></tr></thead>
   <tbody>
-  <% if (!rows.length) { %><tr><td colspan="9" class="empty">No audit notifications yet.<%= head ? ' Click "Generate Audit Notification".' : '' %></td></tr><% } %>
+  <% if (!rows.length) { %><tr><td colspan="9" class="empty">No engagement notifications yet.<%= head ? ' Click "Generate Engagement Notification".' : '' %></td></tr><% } %>
   <% for (const n of rows) { %>
     <tr>
-      <td><b><a href="<%= n.letter_path ? '/notifications/' + n.id + '/letter' : '#' %>"><%= n.id %></a></b></td>
+      <td class="nowrap" data-value="<%= String(n.id).padStart(6, '0') %>"><b><a href="<%= n.letter_path ? '/notifications/' + n.id + '/letter' : '#' %>"><%= lib.engagementLabel(n) %></a></b></td>
       <td><%= lib.unitName(n.plant_id) %></td><td><%= lib.fyLabel(n.fy) %></td>
       <td><%= lib.isoDate(n.start_date) %></td><td><%= lib.isoDate(n.end_date) %></td>
       <td><%= lib.user(n.auditor_id)?.name || '' %></td><td><%= lib.isoDate(n.generated_at) %></td>
@@ -47,7 +47,7 @@
 <% if (head) { %>
 <dialog class="modal" id="generate" aria-labelledby="gen-h" <%= open === 'generate' ? 'data-open' : '' %>>
   <form method="post" action="/notifications?_csrf=<%= csrf %>" enctype="multipart/form-data">
-    <div class="modal-h"><div><h2 id="gen-h">Generate Audit Notification</h2><p>The auditor and plant owners are notified when you generate</p></div><button class="modal-x" data-modal-close aria-label="Close">×</button></div>
+    <div class="modal-h"><div><h2 id="gen-h">Generate Engagement Notification</h2><p>The auditor and plant owners are notified when you generate</p></div><button class="modal-x" data-modal-close aria-label="Close">×</button></div>
     <div class="modal-b">
       <div class="grid g2">
         <div><label class="req" for="g-plant">Plant</label><%- include('../partials/plant-select', { name: 'plant_id', value: form.plant_id, required: true, placeholder: 'Select', attrs: `id="g-plant" class="${errors.plant_id ? 'invalid' : ''}"` }) %><%- err('plant_id') %></div>
@@ -69,6 +69,6 @@
     <div class="modal-f end"><button class="btn ghost" data-modal-close>Cancel</button><button class="btn secondary" name="action" value="draft">Save as draft</button><button class="btn" name="action" value="send">Generate &amp; Send</button></div>
   </form>
 </dialog>
-<dialog class="modal sm confirm" id="cancel-confirm"><div class="modal-b"><h2>Cancel this audit notification?</h2><p class="muted">The audit is marked Cancelled. Plants are not emailed again.</p></div><div class="modal-f end"><button class="btn ghost" data-modal-close>Keep it</button><button class="btn danger" data-confirm-ok>Cancel notification</button></div></dialog>
+<dialog class="modal sm confirm" id="cancel-confirm"><div class="modal-b"><h2>Cancel this engagement notification?</h2><p class="muted">The audit is marked Cancelled. Plants are not emailed again.</p></div><div class="modal-f end"><button class="btn ghost" data-modal-close>Keep it</button><button class="btn danger" data-confirm-ok>Cancel notification</button></div></dialog>
 <% } %>
 <%- include('../partials/bottom') %>

@@ -4,7 +4,8 @@
   const $$ = (s, el = document) => Array.from(el.querySelectorAll(s));
   const h = (tag, cls, html) => { const e = document.createElement(tag); if (cls) e.className = cls; if (html !== undefined) e.innerHTML = html; return e; };
   const escapeHtml = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-  const ICON = (n) => `<svg class="icon" aria-hidden="true"><use href="/static/icons.svg#i-${n}"/></svg>`;
+  const SPRITE = (document.querySelector('svg.icon use')?.getAttribute('href') || '/static/icons.svg#').split('#')[0];
+  const ICON = (n) => `<svg class="icon" aria-hidden="true"><use href="${SPRITE}#i-${n}"/></svg>`;
 
   // ───────── shell: sidebar + user menu ─────────
   document.addEventListener('click', (e) => {
@@ -65,6 +66,48 @@
     const check = () => { el.setCustomValidity(''); el.setCustomValidity(numberMsg(el)); };
     el.addEventListener('input', check);
     el.addEventListener('invalid', check);
+  });
+
+  // ───────── Report forms: picking an Engagement Reference fills in its plant ─────────
+  $$('select[data-eng-plant]').forEach((s) => s.addEventListener('change', () => {
+    const plant = document.getElementById(s.dataset.engPlant);
+    const v = s.selectedOptions[0]?.dataset.plant;
+    if (plant && v) { plant.value = v; plant.dispatchEvent(new Event('change', { bubbles: true })); }
+  }));
+
+  // ───────── Generate PAC Sequence: waterfall reorder (drag, or the up/down arrows) ─────────
+  $$('[data-waterfall]').forEach((list) => {
+    const form = list.closest('form');
+    const dirty = form && $('[data-seq-dirty]', form);
+    const renumber = () => {
+      $$('.wf-item', list).forEach((li, i) => { li.style.setProperty('--i', i); const n = $('[data-wf-no]', li); if (n) n.textContent = String(i + 1); });
+      if (dirty) dirty.hidden = false;
+    };
+    list.addEventListener('click', (e) => {
+      const li = e.target.closest('.wf-item');
+      if (!li) return;
+      if (e.target.closest('[data-wf-up]') && li.previousElementSibling) { li.parentNode.insertBefore(li, li.previousElementSibling); renumber(); e.target.closest('button').focus(); }
+      if (e.target.closest('[data-wf-down]') && li.nextElementSibling) { li.parentNode.insertBefore(li.nextElementSibling, li); renumber(); e.target.closest('button').focus(); }
+    });
+    let dragged = null;
+    list.addEventListener('dragstart', (e) => { dragged = e.target.closest('.wf-item'); if (!dragged) return; dragged.classList.add('dragging'); e.dataTransfer.effectAllowed = 'move'; });
+    list.addEventListener('dragend', () => { if (dragged) dragged.classList.remove('dragging'); $$('.wf-item.over', list).forEach((x) => x.classList.remove('over')); dragged = null; });
+    list.addEventListener('dragover', (e) => {
+      const li = e.target.closest('.wf-item');
+      if (!dragged || !li || li === dragged) return;
+      e.preventDefault();
+      $$('.wf-item.over', list).forEach((x) => x.classList.remove('over'));
+      li.classList.add('over');
+    });
+    list.addEventListener('drop', (e) => {
+      const li = e.target.closest('.wf-item');
+      if (!dragged || !li || li === dragged) return;
+      e.preventDefault();
+      li.classList.remove('over');
+      const after = $$('.wf-item', list).indexOf(dragged) < $$('.wf-item', list).indexOf(li);
+      li.parentNode.insertBefore(dragged, after ? li.nextElementSibling : li);
+      renumber();
+    });
   });
 
   // ───────── data tables: show N, search, per-column filters, sort, paging ─────────

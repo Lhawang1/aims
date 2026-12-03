@@ -2,15 +2,13 @@
 <% const dispoPill = { Report: 'b-info', Verbal: 'b-warn', Waived: 'b-gray' };
    const err = (k) => errors[k] ? `<div class="err-text">${errors[k]}</div>` : ''; %>
 <div class="page-head">
-  <div><h1>PAC Dashboard</h1><p class="sub">Potential audit comments raised during audits</p></div>
+  <div><h1>PAC Dashboard</h1><p class="sub">Potential audit comments raised during audits · set their priority in <a href="/pacs/sequence">Generate PAC Sequence</a></p></div>
   <div class="actions">
     <details class="dropdown"><summary class="btn secondary">Export <%- icon('chevron-down') %></summary>
       <div class="menu"><a href="/pacs/export?format=xlsx"><%- icon('download') %>Export Excel</a><a href="/pacs/export?format=pdf"><%- icon('file-text') %>Export PDF</a></div></details>
-    <button class="btn secondary" type="button" data-modal-open="pac-draft-report"><%- icon('file-text') %>Generate Draft Report</button>
     <a class="btn" href="/pacs/new"><%- icon('plus') %>New PAC</a>
   </div>
 </div>
-<% if (created) { %><div class="banner"><span><b>Draft PAC report generated:</b> <%= created.title %>.</span><a class="end" href="/pacs/reports/<%= created.id %>/download">Download PDF</a></div><% } %>
 
 <form id="pacBulk" method="post" action="/pacs/bulk"><input type="hidden" name="_csrf" value="<%= csrf %>"></form>
 <div class="selbar" data-selbar="pac" data-one="PAC" data-many="PACs" hidden>
@@ -45,33 +43,6 @@
   <% } %>
   </tbody>
 </table></div>
-
-<% if (generated.length) { %>
-<section class="card" style="margin-top:16px">
-  <div class="card-head"><div><h2>Draft PAC reports</h2><p class="card-sub">Saved to the DMS folder</p></div></div>
-  <ul class="tasks"><% for (const r of generated) { %><li><a href="/pacs/reports/<%= r.id %>/download"><span class="badge b-info">Draft</span><span><%= r.title %> · <span class="muted"><%= lib.fmtDateTime(r.created_at) %></span></span><%- icon('download', 'go') %></a></li><% } %></ul>
-</section>
-<% } %>
-
-<% { const mine = open === 'pac-draft-report'; const f = mine ? form : {}; %>
-<dialog class="modal sm" id="pac-draft-report" aria-labelledby="pac-draft-report-h" <%= mine ? 'data-open' : '' %>>
-  <form method="post" action="/pacs/reports">
-    <input type="hidden" name="_csrf" value="<%= csrf %>">
-    <div class="modal-h"><h2 id="pac-draft-report-h">Draft PAC Report</h2><button class="modal-x" data-modal-close aria-label="Close">×</button></div>
-    <div class="modal-b">
-      <div class="banner blue">Puts every PAC raised for the plant in the date range into one PDF (condition, criteria, cause, effect, recommendation) for review.</div>
-      <div><label class="req">Choose Plant</label><%- include('../partials/plant-select', { name: 'plant_id', value: f.plant_id, required: true, placeholder: 'Select', attrs: errors.plant_id && mine ? 'class="invalid"' : '' }) %><%- mine ? err('plant_id') : '' %></div>
-      <div class="grid g2">
-        <div><label class="req" for="pdr-from">Select From Date</label><input id="pdr-from" type="date" name="from" value="<%= f.from || '' %>" required><%- mine ? err('from') : '' %></div>
-        <div><label class="req" for="pdr-to">Select To Date</label><input id="pdr-to" type="date" name="to" value="<%= f.to || '' %>" required class="<%= mine && errors.to ? 'invalid' : '' %>"><%- mine ? err('to') : '' %></div>
-      </div>
-      <label class="check"><input type="checkbox" name="include_drafts" value="1" <%= !mine || f.include_drafts ? 'checked' : '' %>> Include my PACs still in Draft</label>
-      <% if (mine && warning) { %><div class="result warn"><%= warning %></div><% } %>
-    </div>
-    <div class="modal-f"><button class="btn">Generate Report</button><button class="btn ghost" data-modal-close>Close</button></div>
-  </form>
-</dialog>
-<% } %>
 
 <dialog class="modal sm confirm" id="delete-confirm"><div class="modal-b"><h2>Delete <span data-confirm-count>1</span> draft PAC(s)?</h2><p class="muted">Only your own drafts are deleted, with their attachments. Issued PACs are skipped. This cannot be undone.</p></div>
   <div class="modal-f end"><button class="btn ghost" data-modal-close>Cancel</button><button class="btn danger" data-confirm-ok>Delete</button></div></dialog>

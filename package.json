@@ -8,7 +8,8 @@
     "start": "node src/server.js",
     "seed": "node src/seed.js",
     "test": "node --test --test-concurrency=1 \"test/**/*.test.js\"",
-    "build:client": "node client/build.js"
+    "build:client": "node client/build.js",
+    "sample": "node scripts/sample-data.js"
   },
   "engines": {
     "node": ">=22.13"

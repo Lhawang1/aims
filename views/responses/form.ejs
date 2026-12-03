@@ -1,27 +1,46 @@
 <%- include('../partials/top') %>
-<% const label = { direct: 'Direct', supervisory: 'Supervisory', plant_head: 'Plant Head' }; %>
 <div class="page-head">
-  <div><h1><%= heading %> <span class="badge b-gray">Draft</span></h1><p class="sub"><%= p.pac_no %> · <%= o.ref_no %></p></div>
-  <div class="actions"><a class="back-link" href="/responses/<%= stage %>">‹ Back to Dashboard</a></div>
+  <div><h1><%= heading %> <span class="badge <%= r.submitted_at ? 'b-ok' : 'b-warn' %>"><%= r.submitted_at ? 'Submitted' : 'Pending' %></span></h1><p class="sub"><%= p.pac_no %> · <%= o.ref_no %> · <%= lib.unitName(o.plant_id) %></p></div>
+  <div class="actions">
+    <% if (draft) { %><a class="btn secondary" href="/responses/<%= stage %>/<%= o.id %>/draft"><%- icon('download') %>Draft report</a><% } %>
+    <a class="back-link" href="/responses/<%= stage %>">‹ Back</a>
+  </div>
 </div>
 <form method="post" action="/responses/<%= stage %>/<%= o.id %>?_csrf=<%= csrf %>" enctype="multipart/form-data" class="sect" data-progress>
   <div class="grid g2">
-    <div><label>Draft Heading</label><input type="text" value="<%= o.title %>" readonly></div>
-    <div><label>User Status</label><input type="text" value="<%= r.submitted_at ? 'Submitted' : 'Pending' %>" readonly></div>
-    <% if (note && !lib.rich.isEmpty(note)) { %><div class="span-all"><label>Plant Head's note to you</label><div class="readbox rich"><%- lib.rich.sanitize(note) %></div></div><% } %>
-    <div class="span-all"><label class="req" for="comment">User Comment</label><textarea id="comment" name="comment" data-rich <%= editable ? '' : 'readonly' %>><%- lib.rich.sanitize(r.comment) %></textarea></div>
+    <div class="span-all"><label>Observation Heading</label><input type="text" value="<%= o.title %>" readonly></div>
+    <div class="span-all carry">
+      <dl>
+        <div><dt>Condition</dt><dd class="rich"><%- lib.rich.sanitize(p.condition_text) || '—' %></dd></div>
+        <div><dt>Implication</dt><dd class="rich"><%- lib.rich.sanitize(a.implication) || '—' %></dd></div>
+        <div><dt>Recommendation</dt><dd class="rich"><%- lib.rich.sanitize(a.recommendation || p.recommendation) || '—' %></dd></div>
+        <div><dt>Risk</dt><dd><span class="badge <%= lib.riskPill(a.risk) %>"><%= a.risk || '—' %></span></dd></div>
+      </dl>
+    </div>
+    <% if (note && !lib.rich.isEmpty(note)) { %><div class="span-all"><label>Audit Head's note to you</label><div class="readbox rich"><%- lib.rich.sanitize(note) %></div></div><% } %>
+
     <% for (const x of others) { %>
-      <div><label><%= label[x.stage] %> Comment</label><div class="readbox rich"><%- x.r ? lib.rich.sanitize(x.r.comment) : '<span class="muted">No comment yet.</span>' %></div>
-        <% for (const f of x.attachments) { %><div><a class="file-link link-sm" href="/attachments/<%= f.id %>"><%- icon('paperclip') %><%= f.original_name %></a></div><% } %></div>
+      <div class="span-all">
+        <% if (x.canEdit) { %>
+          <label for="edit_<%= x.stage %>"><%= x.label %> <span class="muted sm">by <%= x.by %> · you can edit this before you submit</span></label>
+          <textarea id="edit_<%= x.stage %>" name="edit_<%= x.stage %>" data-rich><%- lib.rich.sanitize(x.r.comment) %></textarea>
+        <% } else { %>
+          <label><%= x.label %><% if (x.r) { %> <span class="muted sm">by <%= x.by %><%= x.r.edited_at ? ` · last edited by ${lib.userName(x.r.edited_by)}` : '' %></span> <%- icon('lock') %><% } %></label>
+          <div class="readbox rich"><%- x.r ? lib.rich.sanitize(x.r.comment) : '<span class="muted">Not submitted yet.</span>' %></div>
+        <% } %>
+        <% for (const f of x.attachments) { %><div><a class="file-link link-sm" href="/attachments/<%= f.id %>"><%- icon('paperclip') %><%= f.original_name %></a></div><% } %>
+      </div>
     <% } %>
+
+    <div class="span-all"><label class="req" for="comment"><%= stage === 'audit_head' ? 'Audit Head Further Comment' : 'Your response' %></label><textarea id="comment" name="comment" data-rich <%= editable ? '' : 'readonly' %>><%- lib.rich.sanitize(r.comment) %></textarea></div>
     <div class="span-all"><label>Upload Evidences</label>
       <% if (attachments.length) { %><ul class="files grid2"><% for (const f of attachments) { %><li><a class="file-link" href="/attachments/<%= f.id %>"><%- icon('download') %><%= f.original_name %></a> <span class="muted sm"><%= lib.fmtSize(f.size) %></span></li><% } %></ul><% } %>
       <% if (editable) { %><input type="file" name="files" multiple data-dropzone data-accept=".pdf,.jpg,.jpeg,.png,.doc,.docx,.xls,.xlsx" data-max-mb="10"><div class="hint">pdf, jpg, png, docx, xlsx · max 10 MB each · you can add more than one</div><% } %>
     </div>
   </div>
   <% if (editable) { %>
-  <div class="form-actions"><button class="btn">Update Data</button><span class="muted sm">Saves your comment and files, marks your status as Submitted and returns to the dashboard.</span>
+  <div class="form-actions"><button class="btn">Submit</button><span class="muted sm"><%= stage === 'plant_head' ? 'After you submit, all responses are locked and go to the Audit Head.' : stage === 'audit_head' ? 'Saves your further comment and completes this observation.' : 'After you submit, you cannot edit anything.' %></span>
     <div class="progress" hidden><div class="bar"></div><span class="pct"></span></div></div>
-  <% } else { %><p class="muted sm" style="margin-top:14px">Submitted <%= lib.fmtDateTime(r.submitted_at) %>. Comments cannot be changed after submission.</p><% } %>
+  <% } else { %><p class="muted sm" style="margin-top:14px"><%- icon('lock') %> <%= r.submitted_at ? `Submitted ${lib.fmtDateTime(r.submitted_at)}. It cannot be changed.` : 'Locked.' %></p><% } %>
 </form>
 <%- include('../partials/bottom') %>

@@ -36,14 +36,15 @@ function navCounts(u) {
   }
   for (const stage of ['direct', 'supervisory', 'plant_head']) {
     const n = db.observations.count((o) => {
-      if (o.status !== 'Open' || o.stage !== stage) return false;
+      if (o.status !== 'Open' || o.stage !== stage || !lib.draftGenerated(o)) return false;
       const a = lib.analysisOf(o.pac_id);
       return a && a[{ direct: 'direct_user_id', supervisory: 'supervisory_user_id', plant_head: 'plant_head_user_id' }[stage]] === u.id;
     });
     if (n) c[`/responses/${stage}`] = n;
   }
-  if (u.role === 'PLANT_HEAD') {
-    c['/analysis'] = db.pacs.count((p) => p.status === 'Analysis' && !p.archived && u.plant_id === p.plant_id && !lib.analysisOf(p.id)?.likelihood);
+  if (u.role === 'AUDIT_HEAD') {
+    c['/analysis'] = db.pacs.count((p) => p.status === 'Analysis' && !p.archived);
+    c['/responses/audit_head'] = db.observations.count((o) => o.status === 'Open' && o.stage === 'audit_head');
   }
   return c;
 }
@@ -69,6 +70,36 @@ function requireLogin(req, res, next) {
   next();
 }
 
+/**
+ * Plant Heads only give the Plant Head Response and apply for their own clearance; every other page is refused.
+ * (Files attached to the observations they respond to stay reachable through /attachments, which checks access itself.)
+ */
+const PLANT_HEAD_PATHS = ['/responses/plant_head', '/clearance', '/attachments', '/account', '/logout'];
+function plantHeadGate(req, res, next) {
+  if (req.user?.role !== 'PLANT_HEAD') return next();
+  const p = req.path;
+  const ok = PLANT_HEAD_PATHS.some((x) => p === x || p.startsWith(`${x}/`)) && !p.startsWith('/clearance/admin');
+  if (ok) return next();
+  forbidden(res, 'Plant Heads can only give the Plant Head Response and apply for audit clearance.');
+}
+
+/**
+ * Engagement Reference selector shown at the top of the PAC pages.
+ * options: the engagement notifications this page can show. The choice is remembered in the session (?eng=<id> or ?eng=all),
+ * so moving between PAC pages keeps the same engagement. required: no "All engagements" option (falls back to the newest).
+ * Returns the selected notification id, or null for "All engagements".
+ */
+function engagement(req, res, options, { required = false } = {}) {
+  if ('eng' in req.query) req.session.eng = req.query.eng === 'all' ? null : Number(req.query.eng) || null;
+  const list = [...options].sort((a, b) => b.id - a.id);
+  let selected = list.some((n) => n.id === req.session.eng) ? req.session.eng : null;
+  if (required && !selected && list.length) selected = list[0].id;
+  res.locals.engagement = { options: list.map((n) => ({ id: n.id, label: lib.engagementLabel(n) })), selected, required };
+  return selected;
+}
+/** Engagements that can be picked on the audit pages: every engagement notification that has been sent. */
+const sentEngagements = () => db.notifications.find((n) => !['Draft', 'Cancelled'].includes(n.status));
+
 const requireRole = (...roles) => (req, res, next) => {
   if (req.user && roles.includes(req.user.role)) return next();
   forbidden(res);
@@ -84,4 +115,4 @@ function notFound(res, message = 'The record you are looking for does not exist.
 const isStaff = (u) => u && lib.AUDIT_STAFF.includes(u.role);
 const isHead = (u) => u && u.role === 'AUDIT_HEAD';
 
-module.exports = { loadUser, flash, csrf, requireLogin, requireRole, forbidden, notFound, isStaff, isHead };
+module.exports = { loadUser, flash, csrf, requireLogin, plantHeadGate, engagement, sentEngagements, requireRole, forbidden, notFound, isStaff, isHead };
