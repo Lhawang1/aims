@@ -42,9 +42,9 @@ Copy `.env.example` to `.env`. The main settings:
 - **DMS_PATH**: where generated reports, letters and certificates are saved.
 - **DEFAULT_PASSWORD**: the initial password for new users. They must change it at first sign-in.
 
-## Data storage (no database yet)
+## Data storage
 
-All data lives in the `data/` folder:
+By default, data lives in the `data/` folder:
 
 ```
 data/store/*.json   one file per table (users, pacs, observations, …)
@@ -53,7 +53,20 @@ data/dms/           generated letters, reports, certificates
 data/outbox/        emails, when SMTP is not configured
 ```
 
-Every read and write goes through `src/db.js`. To move to MySQL, rewrite only that file with the same interface (`all/find/findOne/get/insert/update/remove/count` per table). Table and field names stay the same, so nothing else in the app changes.
+Every read and write goes through `src/db.js`. The app supports JSON files (default) and MySQL. To use MySQL:
+
+1. Install and start a MySQL server, then create a database and a dedicated application user with access to it. For example, run as a MySQL administrator (replace the password with a strong secret):
+
+   ```sql
+   CREATE DATABASE aims CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+   CREATE USER 'aims_app'@'localhost' IDENTIFIED BY 'replace-with-a-secret';
+   GRANT ALL PRIVILEGES ON aims.* TO 'aims_app'@'localhost';
+   ```
+
+2. Copy `.env.example` to `.env` and set `DB_CLIENT=mysql`, `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, and `DB_PASSWORD`. Keep `.env` private.
+3. Start the app with `npm start`. It creates the tables and imports existing JSON store files into empty tables. JSON files are retained as a backup.
+
+The MySQL tables use a JSON data column, so no manual schema import is needed. Back up the MySQL database as well as the uploads and DMS folders.
 
 ## Decisions taken where the SRS was unclear
 
