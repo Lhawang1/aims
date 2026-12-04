@@ -24,7 +24,10 @@ function schedulesOf(p) {
 
 function page(req, res, result) {
   const years = [...new Set([lib.fyOf(new Date()), ...db.audit_plans.all().map((p) => p.fy), ...db.plan_documents.all().map((d) => d.fy)])].sort((a, b) => b - a);
-  const fy = years.includes(Number(req.query.fy)) ? Number(req.query.fy) : (result?.fy || lib.fyOf(new Date()));
+  // No year picked: open on the year of the latest uploaded plan (e.g. next year's plan uploaded in December),
+  // else the current year, so an uploaded plan never seems to vanish when the page is reopened.
+  const latestUpload = db.plan_documents.all().sort((a, b) => b.uploaded_at.localeCompare(a.uploaded_at))[0];
+  const fy = years.includes(Number(req.query.fy)) ? Number(req.query.fy) : (result?.fy || latestUpload?.fy || lib.fyOf(new Date()));
   const plans = db.audit_plans.find((p) => p.fy === fy).sort((a, b) => (a.seq || 1e6) - (b.seq || 1e6)
     || String(a.process_no || '').localeCompare(String(b.process_no || ''), undefined, { numeric: true }) || a.id - b.id);
   const docs = db.plan_documents.find((d) => d.fy === fy).sort((a, b) => b.uploaded_at.localeCompare(a.uploaded_at));
