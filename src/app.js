@@ -3,7 +3,7 @@ const path = require('path');
 const express = require('express');
 const cookieSession = require('cookie-session');
 const config = require('./config');
-const { loadUser, csrf, requireLogin, plantHeadGate } = require('./middleware');
+const { loadUser, csrf, requireLogin, plantHeadGate, employeeGate } = require('./middleware');
 const lib = require('./lib');
 
 const app = express();
@@ -32,6 +32,7 @@ app.use(csrf);
 app.use('/', require('./routes/home'));
 app.use(requireLogin);
 app.use(plantHeadGate);
+app.use(employeeGate);
 app.use('/search', require('./routes/search'));
 app.use('/export', require('./routes/export'));
 app.use('/plans', require('./routes/plans'));
@@ -47,6 +48,7 @@ app.use('/followup', require('./routes/followup'));
 app.use('/master', require('./routes/master'));
 app.use('/clearance', require('./routes/clearance'));
 app.use('/trail', require('./routes/trail'));
+app.use('/data', require('./routes/data'));
 
 app.use((req, res) => res.status(404).render('error', { title: 'Not found', message: 'That page does not exist.' }));
 // eslint-disable-next-line no-unused-vars

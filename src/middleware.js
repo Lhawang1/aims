@@ -2,6 +2,7 @@
 const crypto = require('crypto');
 const { db } = require('./db');
 const lib = require('./lib');
+const access = require('./access');
 
 // Changes on every restart so browsers fetch fresh CSS/JS after an update.
 const ASSET_V = Date.now().toString(36);
@@ -14,6 +15,8 @@ function loadUser(req, res, next) {
   res.locals.user = req.user;
   res.locals.csrf = s.csrf;
   res.locals.lib = lib;
+  res.locals.access = access;
+  res.locals.dataLists = require('./lookups').LISTS;
   res.locals.orgName = require('./config').orgName;
   res.locals.path = req.path;
   res.locals.query = req.query;
@@ -84,6 +87,20 @@ function plantHeadGate(req, res, next) {
 }
 
 /**
+ * Employees only apply for their own clearance, plus the Direct / Supervisory Response tab
+ * when an Audit Head has named them the accountable person on a PAC.
+ */
+const EMPLOYEE_PATHS = ['/clearance', '/attachments', '/account', '/logout', '/export'];
+function employeeGate(req, res, next) {
+  if (req.user?.role !== 'EMPLOYEE') return next();
+  const p = req.path;
+  const under = (x) => p === x || p.startsWith(`${x}/`);
+  if (EMPLOYEE_PATHS.some(under) && !p.startsWith('/clearance/admin')) return next();
+  if (access.namedResponseStages(req.user).some((s) => under(`/responses/${s}`))) return next();
+  forbidden(res, 'Employees can only apply for audit clearance and give the responses they are named for.');
+}
+
+/**
  * Engagement Reference selector shown at the top of the PAC pages.
  * options: the engagement notifications this page can show. The choice is remembered in the session (?eng=<id> or ?eng=all),
  * so moving between PAC pages keeps the same engagement. required: no "All engagements" option (falls back to the newest).
@@ -115,4 +132,4 @@ function notFound(res, message = 'The record you are looking for does not exist.
 const isStaff = (u) => u && lib.AUDIT_STAFF.includes(u.role);
 const isHead = (u) => u && u.role === 'AUDIT_HEAD';
 
-module.exports = { loadUser, flash, csrf, requireLogin, plantHeadGate, engagement, sentEngagements, requireRole, forbidden, notFound, isStaff, isHead };
+module.exports = { loadUser, flash, csrf, requireLogin, plantHeadGate, employeeGate, engagement, sentEngagements, requireRole, forbidden, notFound, isStaff, isHead };

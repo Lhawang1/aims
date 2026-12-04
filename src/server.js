@@ -11,6 +11,8 @@ async function main() {
     require('./seed').seed();
   }
 
+  require('./lookups').sync(); // dropdown lists edited under Data
+  require('./seed').ensureSystemAdmin();
   const app = require('./app');
   const mailer = require('./mailer');
   mailer.start();

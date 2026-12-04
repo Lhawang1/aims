@@ -59,7 +59,18 @@ function toText(html) {
     .trim();
 }
 
+/**
+ * Safe HTML for a field that may hold either editor HTML or older plain text:
+ * HTML is sanitized; plain text is escaped and its line breaks kept as paragraphs.
+ */
+function toHtml(v) {
+  if (v === null || v === undefined || v === '') return '';
+  const s = String(v);
+  if (/<\/?(p|div|br|b|strong|i|em|u|ul|ol|li|a)(\s[^>]*)?\/?>/i.test(s)) return sanitize(s);
+  return s.replace(/\r\n/g, '\n').split(/\n{2,}/).map((para) => `<p>${esc(para).replace(/\n/g, '<br>')}</p>`).join('');
+}
+
 const isEmpty = (html) => toText(html).replace(/\s+/g, '') === '';
 const words = (html) => (toText(html).match(/\S+/g) || []).length;
 
-module.exports = { sanitize, toText, isEmpty, words };
+module.exports = { sanitize, toText, toHtml, isEmpty, words };

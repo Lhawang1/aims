@@ -19,8 +19,8 @@ router.get('/', (req, res) => {
     add('External audit', db.external_audits.find((e) => !e.archived && access.canViewExternal(u, e) && lib.matches(e, q, ['ref_no', 'auditing_org', 'observation', 'para']))
       .map((e) => ({ href: `/external/${e.id}`, ref: e.ref_no, title: e.observation, meta: `${e.auditing_org} · ${e.year} · ${e.para} · ${e.status}` })));
     if (staff) {
-      add('Audit plan', db.audit_plans.find((p) => lib.matches(p, q, ['process_no', 'key_risk', 'l1_process', 'l2_process', 'process_owner']))
-        .map((p) => ({ href: `/plans?q=${encodeURIComponent(p.process_no)}`, ref: p.process_no, title: p.key_risk, meta: `FY ${lib.fyLabel(p.fy)} · ${p.l2_process}` })));
+      add('Audit plan', db.audit_plans.find((p) => lib.matches(p, q, ['process_no', 'l1_process', 'l2_process', 'process_owner']))
+        .map((p) => ({ href: `/plans?q=${encodeURIComponent(p.process_no)}`, ref: p.process_no, title: p.l2_process, meta: `FY ${lib.fyLabel(p.fy)} · ${p.l2_process}` })));
     }
     if (['ADMIN', 'AUDIT_HEAD'].includes(u.role)) {
       add('Users', db.users.find((x) => lib.matches(x, q, ['emp_id', 'name', 'email']))

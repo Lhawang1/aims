@@ -14,12 +14,13 @@
 </section>
 
 <div class="table-wrap"><table data-table data-noun="entries">
-  <thead><tr><th data-default-sort="asc">Engagement Reference</th><th data-filter="select">Plant</th><th data-filter="select">Financial Year</th><th data-filter="date">Start Date</th><th data-filter="date">End Date</th><th data-filter="select">Auditor</th><th data-filter="date">Generation Date</th><th data-filter="select">Status</th><th data-sort="none" data-filter="none"></th></tr></thead>
+  <thead><tr><th class="num" data-default-sort="desc">ID</th><th>Engagement Reference</th><th data-filter="select">Plant</th><th data-filter="select">Financial Year</th><th data-filter="date">Start Date</th><th data-filter="date">End Date</th><th data-filter="select">Auditor</th><th data-filter="date">Generation Date</th><th data-filter="select">Status</th><th data-sort="none" data-filter="none"></th></tr></thead>
   <tbody>
-  <% if (!rows.length) { %><tr><td colspan="9" class="empty">No engagement notifications yet.<%= head ? ' Click "Generate Engagement Notification".' : '' %></td></tr><% } %>
+  <% if (!rows.length) { %><tr><td colspan="10" class="empty">No engagement notifications yet.<%= head ? ' Click "Generate Engagement Notification".' : '' %></td></tr><% } %>
   <% for (const n of rows) { %>
     <tr>
-      <td class="nowrap" data-value="<%= String(n.id).padStart(6, '0') %>"><b><a href="<%= n.letter_path ? '/notifications/' + n.id + '/letter' : '#' %>"><%= lib.engagementLabel(n) %></a></b></td>
+      <td class="num" data-value="<%= String(n.id).padStart(6, '0') %>"><%= n.id %></td>
+      <td class="nowrap"><b><a href="<%= n.letter_path ? '/notifications/' + n.id + '/letter' : '#' %>"><%= lib.engagementLabel(n) %></a></b></td>
       <td><%= lib.unitName(n.plant_id) %></td><td><%= lib.fyLabel(n.fy) %></td>
       <td><%= lib.isoDate(n.start_date) %></td><td><%= lib.isoDate(n.end_date) %></td>
       <td><%= lib.user(n.auditor_id)?.name || '' %></td><td><%= lib.isoDate(n.generated_at) %></td>
@@ -50,6 +51,9 @@
     <div class="modal-h"><div><h2 id="gen-h">Generate Engagement Notification</h2><p>The auditor and plant owners are notified when you generate</p></div><button class="modal-x" data-modal-close aria-label="Close">×</button></div>
     <div class="modal-b">
       <div class="grid g2">
+        <div class="span-all"><label for="g-ref">Engagement Reference</label>
+          <input id="g-ref" type="text" readonly tabindex="-1" placeholder="Filled in from the plant and dates" data-eng-ref data-taken="<%= JSON.stringify(refCounts) %>" data-plant="#g-plant" data-start="#g-start" data-end="#g-end" data-fy="#g-fy">
+          <div class="hint">Generated automatically: plant code, year of the end date, then the start and end dates (a second audit of the same plant in that year gets -2).</div></div>
         <div><label class="req" for="g-plant">Plant</label><%- include('../partials/plant-select', { name: 'plant_id', value: form.plant_id, required: true, placeholder: 'Select', attrs: `id="g-plant" class="${errors.plant_id ? 'invalid' : ''}"` }) %><%- err('plant_id') %></div>
         <div><label class="req" for="g-fy">Financial Year</label><select id="g-fy" name="fy" required><% for (const y of years) { %><option value="<%= y %>" <%= Number(form.fy) === y ? 'selected' : '' %>><%= lib.fyLabel(y) %></option><% } %></select></div>
         <div><label class="req" for="g-start">Start Date</label><input id="g-start" type="date" name="start_date" value="<%= form.start_date || '' %>" required class="<%= errors.start_date ? 'invalid' : '' %>"><%- err('start_date') %></div>
@@ -61,7 +65,7 @@
           <select id="g-proc" name="process_nos" multiple data-chips data-placeholder="Add process…">
             <% const chosen = lib.asArray(form.process_nos).map(String); const seenNo = new Set(); for (const p of planProcs) { const key = p.process_no || `${p.l1_process} › ${p.l2_process}`; if (seenNo.has(key)) continue; seenNo.add(key); %><option value="<%= key %>" <%= chosen.includes(key) ? 'selected' : '' %>><%= p.process_no ? `${p.process_no} ${p.l2_process}` : key %></option><% } %>
           </select></div>
-        <div class="span-all"><label for="g-rem">Remarks <span class="opt">(optional)</span></label><textarea id="g-rem" name="remarks" placeholder="Add any notes for the auditor or plant…"><%= form.remarks || '' %></textarea></div>
+        <div class="span-all"><label for="g-rem">Remarks <span class="opt">(optional)</span></label><textarea id="g-rem" name="remarks" data-rich placeholder="Add any notes for the auditor or plant…"><%- lib.rich.toHtml(form.remarks) %></textarea></div>
         <div class="span-all"><label for="g-sig">Signature for the letter <span class="opt">(optional)</span></label><input id="g-sig" type="file" name="signature" accept=".png,.jpg,.jpeg"><%- err('signature') %></div>
       </div>
       <div class="banner blue"><%- icon('bell') %>Status will be set to Sent and the generation date to today's date.</div>

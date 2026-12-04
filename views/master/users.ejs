@@ -7,7 +7,7 @@
     <a class="link-sm" href="/master/users/template"><%- icon('download') %> Download Template</a>
     <div class="progress" hidden><div class="bar"></div><span class="pct"></span></div>
   </form>
-  <p class="hint">.xlsx only, max 10 MB. Columns: Personnel No, First Name, Last Name, Email ID, Plant, Designation, Office, Status, Role. Personnel No is exactly 6 digits, stored as text so leading zeros are kept (e.g. 004521).</p>
+  <p class="hint">.xlsx only, max 10 MB. Columns: Personnel No, First Name, Last Name, Email ID, Plant, Designation, Office, Status, Role, Password. Personnel No is exactly 6 digits, stored as text so leading zeros are kept (e.g. 004521). Password is the user's password from the existing system (plain text or a bcrypt hash); users sign in with it directly. A blank Password gets the default password, which must be changed at first sign-in.</p>
   <% if (result) { %>
     <div class="result <%= result.errors.length ? (result.imported ? 'warn' : 'bad') : 'ok' %>" style="margin-top:12px">
       <b><%= result.rejected ? 'File rejected.' : `${result.imported} user(s) created${result.errors.length ? `, ${result.errors.length} row(s) have errors and were skipped.` : '.'}` %></b>

@@ -24,7 +24,7 @@ const config = require('./config');
 const COLLECTIONS = [
   'users', 'org_units', 'processes', 'audit_plans', 'notifications', 'email_log',
   'pacs', 'pac_analysis', 'observations', 'responses', 'reports', 'external_audits',
-  'attachments', 'clearances', 'audit_trail', 'response_history', 'plan_documents',
+  'attachments', 'clearances', 'audit_trail', 'response_history', 'plan_documents', 'lookups',
 ];
 
 const CLIENT = String(process.env.DB_CLIENT || 'json').trim().toLowerCase();

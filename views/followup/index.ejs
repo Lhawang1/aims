@@ -40,7 +40,7 @@
 
 <% if (generated.length) { %>
 <section class="card">
-  <div class="card-head"><div><h2>Generated follow-up reports</h2><p class="card-sub">Saved to the DMS folder and emailed to the Audit Head and the Plant Heads concerned</p></div></div>
+  <div class="card-head"><div><h2>Generated follow-up reports</h2><p class="card-sub">Saved to the DMS folder and emailed to the Audit Head and the Plant Heads concerned</p></div><a class="link" href="/followup/reports">View all</a></div>
   <ul class="tasks"><% for (const r of generated) { const pr = JSON.parse(r.params_json || '{}'); %><li><a href="/followup/reports/<%= r.id %>/download"><span class="badge b-info">Excel</span><span><%= r.title %> · <span class="muted"><%= pr.externals ?? 0 %> external · <%= pr.internals ?? 0 %> internal · <%= lib.fmtDateTime(r.created_at) %> by <%= lib.user(r.created_by)?.name || '' %></span></span><%- icon('download', 'go') %></a></li><% } %></ul>
 </section>
 <% } %>

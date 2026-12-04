@@ -14,11 +14,11 @@
       <dt>Plant</dt><dd><%= lib.unitName(u.plant_id) || '—' %></dd>
       <dt>Purpose</dt><dd><%= c.purpose %><%= c.purpose_detail ? ' (' + c.purpose_detail + ')' : '' %></dd>
       <dt>Effective</dt><dd><%= lib.fmtDate(c.from_date) %><%= c.to_date ? ' – ' + lib.fmtDate(c.to_date) : '' %></dd>
-      <% if (c.remarks) { %><dt>Remarks</dt><dd class="pre"><%= c.remarks %></dd><% } %>
+      <% if (c.remarks) { %><dt>Remarks</dt><dd class="rich"><%- lib.rich.toHtml(c.remarks) %></dd><% } %>
       <% if (c.status !== 'Pending') { %>
         <dt>Decided</dt><dd><%= lib.fmtDateTime(c.decided_at) %> by <%= lib.userName(c.decided_by) %></dd>
         <% if (c.clearance_no) { %><dt>Clearance No.</dt><dd><%= c.clearance_no %> · <a href="/clearance/<%= c.id %>/certificate">Certificate (PDF)</a></dd><% } %>
-        <% if (c.decision_remarks) { %><dt>Decision remarks</dt><dd class="pre"><%= c.decision_remarks %></dd><% } %>
+        <% if (c.decision_remarks) { %><dt>Decision remarks</dt><dd class="rich"><%- lib.rich.toHtml(c.decision_remarks) %></dd><% } %>
       <% } %>
     </dl>
   </section>
@@ -42,7 +42,7 @@
     <input type="hidden" name="_csrf" value="<%= csrf %>">
     <div class="card-head"><h2>Decision</h2></div>
     <div class="stack">
-      <div><label for="decision_remarks">Remarks</label><textarea id="decision_remarks" name="decision_remarks"></textarea><div class="hint">Required when withholding; sent to the applicant.</div></div>
+      <div><label for="decision_remarks">Remarks</label><textarea id="decision_remarks" name="decision_remarks" data-rich></textarea><div class="hint">Required when withholding; sent to the applicant.</div></div>
       <% if (flags.length) { %>
       <label class="check"><input type="checkbox" id="acknowledge" name="acknowledge" value="1"> I have reviewed the <%= flags.length %> open item(s) above and am issuing the clearance anyway.</label>
       <% } %>

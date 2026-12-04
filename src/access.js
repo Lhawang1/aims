@@ -35,6 +35,16 @@ function accountableStage(u, obs) {
   return s;
 }
 
+/** Response tabs (direct / supervisory) a user is named the accountable person for on any PAC analysis. */
+function namedResponseStages(u) {
+  if (!u) return [];
+  const all = db.pac_analysis.find(() => true);
+  const s = [];
+  if (all.some((a) => a.direct_user_id === u.id)) s.push('direct');
+  if (all.some((a) => a.supervisory_user_id === u.id)) s.push('supervisory');
+  return s;
+}
+
 /** Observations and the Draft / Final reports are open to every signed-in user, read only. */
 function canViewObservation(u, obs) {
   return Boolean(u && obs);
@@ -65,4 +75,4 @@ function canAccessEntity(u, type, id) {
 const STAGES = ['direct', 'supervisory', 'plant_head', 'audit_head', 'responded'];
 const stageReached = (obs, stage) => STAGES.indexOf(obs.stage) >= STAGES.indexOf(stage);
 
-module.exports = { isStaff, isPlantHeadFor, canViewPac, canViewObservation, canEditObservation, OBSERVATION_EDITORS, canViewExternal, canAccessEntity, accountableStage, STAGES, stageReached };
+module.exports = { isStaff, isPlantHeadFor, canViewPac, canViewObservation, canEditObservation, OBSERVATION_EDITORS, canViewExternal, canAccessEntity, accountableStage, namedResponseStages, STAGES, stageReached };

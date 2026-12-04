@@ -47,8 +47,11 @@ function renderPage(req, res, extra = {}) {
   const auditors = lib.usersByRole('AUDITOR', 'AUDIT_HEAD').sort((a, b) => a.name.localeCompare(b.name));
   const planProcs = db.audit_plans.all().sort((a, b) => b.fy - a.fy || String(a.process_no || '').localeCompare(String(b.process_no || ''), undefined, { numeric: true }) || (a.seq || 0) - (b.seq || 0));
   const clearances = db.clearances.find((c) => c.status === 'Pending');
+  // How many engagements each "PLANT-YEAR" key already has, so the form can show the next Engagement Reference.
+  const refCounts = {};
+  for (const n of db.notifications.all()) { const k = lib.engagementKey(n); refCounts[k] = (refCounts[k] || 0) + 1; }
   res.render('notifications/index', {
-    title: 'Engagement Notification Dashboard', rows, kpis, STATUS_PILL, fyNow, auditors, planProcs, clearances,
+    title: 'Engagement Notification Dashboard', rows, kpis, STATUS_PILL, fyNow, auditors, planProcs, clearances, refCounts,
     years: [fyNow - 1, fyNow, fyNow + 1], form: extra.form || { fy: fyNow }, errors: extra.errors || [], open: extra.open || null,
     justSent: req.query.sent ? db.notifications.get(req.query.sent) : null,
   });
@@ -64,7 +67,7 @@ function formData(b) {
     end_date: b.end_date || null,
     auditor_id: Number(b.auditor_id) || null,
     process_nos: lib.asArray(b.process_nos).map(String),
-    remarks: String(b.remarks || '').trim() || null,
+    remarks: lib.rich.isEmpty(b.remarks) ? null : lib.rich.sanitize(b.remarks),
   };
 }
 function validate(d) {
@@ -87,7 +90,7 @@ async function send(n, userId) {
   n = db.notifications.update(n.id, { status: 'Sent', generated_at: now(), letter_path: letter, recipients: to.join(', '), updated_at: now() });
   mailer.queue({
     to, subject: `Audit Engagement Notification ${lib.engagementLabel(n)}: ${lib.unitName(n.plant_id)}`,
-    text: `Dear Sir/Madam,\n\nThe Internal Audit Department will audit ${lib.unitName(n.plant_id)} from ${lib.fmtDate(n.start_date)} to ${lib.fmtDate(n.end_date)} as per the approved ${lib.fyLabel(n.fy)} audit plan.\n\nAuditor: ${auditor?.name || ''}\nProcesses: ${(n.process_nos || []).join(', ') || 'As per audit plan'}${n.remarks ? `\nRemarks: ${n.remarks}` : ''}\n\nPlease make the relevant records and staff available. The engagement letter is attached.\n\nHead, Internal Audit\n${config.appUrl}`,
+    text: `Dear Sir/Madam,\n\nThe Internal Audit Department will audit ${lib.unitName(n.plant_id)} from ${lib.fmtDate(n.start_date)} to ${lib.fmtDate(n.end_date)} as per the approved ${lib.fyLabel(n.fy)} audit plan.\n\nAuditor: ${auditor?.name || ''}\nProcesses: ${(n.process_nos || []).join(', ') || 'As per audit plan'}${n.remarks ? `\nRemarks: ${lib.rich.toText(n.remarks)}` : ''}\n\nPlease make the relevant records and staff available. The engagement letter is attached.\n\nHead, Internal Audit\n${config.appUrl}`,
     attachments: [{ filename: `Audit_Notification_${n.id}.pdf`, path: letter }], relatedType: 'notification', relatedId: n.id, userId,
   });
   lib.trail(userId, 'notification_sent', 'notification', n.id, { to });

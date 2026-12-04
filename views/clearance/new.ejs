@@ -13,7 +13,7 @@
     <div><label for="purpose_detail">Details</label><input id="purpose_detail" type="text" name="purpose_detail" value="<%= c.purpose_detail || '' %>" placeholder="e.g. deputation to …; required for Other"></div>
     <div><label class="req" for="from_date">Effective date</label><input id="from_date" type="date" name="from_date" value="<%= c.from_date || '' %>" required></div>
     <div><label for="to_date">End date (if applicable)</label><input id="to_date" type="date" name="to_date" value="<%= c.to_date || '' %>"></div>
-    <div class="span-all"><label for="remarks">Remarks</label><textarea id="remarks" name="remarks"><%= c.remarks || '' %></textarea></div>
+    <div class="span-all"><label for="remarks">Remarks</label><textarea id="remarks" name="remarks" data-rich><%- lib.rich.toHtml(c.remarks) %></textarea></div>
   </div>
   <div class="form-actions"><button class="btn">Submit application</button></div>
 </form>

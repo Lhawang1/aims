@@ -21,11 +21,32 @@
     $$('.combo.open').forEach((c) => c.classList.remove('open'));
   });
   $$('select[data-autosubmit]').forEach((s) => s.addEventListener('change', () => s.form.submit()));
+  // Engagement Reference preview, built like the server does: CODE-YYYY(dd/mm/yyyy - dd/mm/yyyy), "-2" for a second one.
+  $$('input[data-eng-ref]').forEach((out) => {
+    const form = out.form; const q = (k) => form.querySelector(out.dataset[k]);
+    let taken = {}; try { taken = JSON.parse(out.dataset.taken || '{}'); } catch (_) {}
+    const dmy = (v) => (/^\d{4}-\d{2}-\d{2}$/.test(v) ? v.split('-').reverse().join('/') : '');
+    const upd = () => {
+      const p = q('plant'); const opt = p && p.selectedOptions[0];
+      const s = (q('start') || {}).value || ''; const e = (q('end') || {}).value || '';
+      if (!opt || !opt.value || !(e || s)) { out.value = ''; return; }
+      const key = (opt.dataset.code || opt.textContent.trim()) + '-' + ((e || s).slice(0, 4) || (q('fy') || {}).value || '');
+      const n = taken[key] || 0;
+      out.value = (n ? key + '-' + (n + 1) : key) + '(' + dmy(s) + ' - ' + dmy(e) + ')';
+    };
+    form.addEventListener('input', upd); form.addEventListener('change', upd); upd();
+  });
+  // Uploaded-document viewer: picking another file reloads the frame and its links.
+  $$('select[data-doc-pick]').forEach((s) => s.addEventListener('change', () => {
+    const box = s.closest('dialog') || document; const id = s.value;
+    const f = box.querySelector('iframe'); if (f) f.src = '/plans/documents/' + id + '?embed=1';
+    box.querySelectorAll('[data-doc-link]').forEach((a) => { a.href = '/plans/documents/' + id + (a.dataset.docLink === 'download' ? '/download' : ''); });
+  }));
 
   // ───────── modals (<dialog>) ─────────
   document.addEventListener('click', (e) => {
     const open = e.target.closest('[data-modal-open]');
-    if (open) { e.preventDefault(); const d = document.getElementById(open.dataset.modalOpen); if (d) { d.showModal(); d.querySelector('input:not([type=hidden]),select,textarea')?.focus(); } return; }
+    if (open) { e.preventDefault(); const d = document.getElementById(open.dataset.modalOpen); if (d) { d.querySelectorAll('iframe[data-src]').forEach((f) => { if (!f.getAttribute('src')) f.src = f.dataset.src; }); d.showModal(); d.querySelector('input:not([type=hidden]),select,textarea')?.focus(); } return; }
     const close = e.target.closest('[data-modal-close]');
     if (close) { e.preventDefault(); close.closest('dialog')?.close(); }
   });
@@ -376,6 +397,54 @@
       });
     };
     action.addEventListener('change', sync); col.addEventListener('change', sync); sync();
+  });
+
+  // ───────── signature upload: remove the paper background ─────────
+  // The chosen image is redrawn on a canvas: near-white pixels become transparent (soft edge), the empty margin
+  // is trimmed, and the input's file is replaced by the PNG, so the letter shows only the ink.
+  $$('input[type=file][name=signature]').forEach((input) => {
+    const preview = h('div', 'sig-preview');
+    preview.hidden = true;
+    input.after(preview);
+    let busy = false;
+    input.addEventListener('change', () => {
+      const f = input.files && input.files[0];
+      if (busy || !f || !/^image\/(png|jpe?g)$/i.test(f.type)) return;
+      const img = new Image();
+      img.onload = () => {
+        URL.revokeObjectURL(img.src);
+        const c = document.createElement('canvas');
+        c.width = img.naturalWidth; c.height = img.naturalHeight;
+        const x = c.getContext('2d');
+        x.drawImage(img, 0, 0);
+        const d = x.getImageData(0, 0, c.width, c.height), p = d.data;
+        let minX = c.width, minY = c.height, maxX = -1, maxY = -1;
+        for (let i = 0; i < p.length; i += 4) {
+          const lum = 0.299 * p[i] + 0.587 * p[i + 1] + 0.114 * p[i + 2];
+          // 215+ = paper (transparent); 160–215 fades out; darker = ink, kept.
+          const a = lum >= 215 ? 0 : lum <= 160 ? 255 : Math.round(255 * (215 - lum) / 55);
+          p[i + 3] = Math.min(p[i + 3], a);
+          if (p[i + 3] > 24) { const px = (i / 4) % c.width, py = Math.floor(i / 4 / c.width); if (px < minX) minX = px; if (px > maxX) maxX = px; if (py < minY) minY = py; if (py > maxY) maxY = py; }
+        }
+        x.putImageData(d, 0, 0);
+        if (maxX < 0) return; // nothing but background: keep the original file
+        const pad = 6, cx = Math.max(0, minX - pad), cy = Math.max(0, minY - pad);
+        const out = document.createElement('canvas');
+        out.width = Math.min(c.width, maxX + pad) - cx + 1; out.height = Math.min(c.height, maxY + pad) - cy + 1;
+        out.getContext('2d').drawImage(c, cx, cy, out.width, out.height, 0, 0, out.width, out.height);
+        out.toBlob((blob) => {
+          if (!blob) return;
+          const dt = new DataTransfer();
+          dt.items.add(new File([blob], f.name.replace(/\.[^.]+$/, '') + '.png', { type: 'image/png' }));
+          busy = true; input.files = dt.files; busy = false;
+          preview.innerHTML = '';
+          const im = new Image(); im.src = URL.createObjectURL(blob); im.alt = 'Signature with background removed';
+          preview.append(im, h('span', 'hint', 'Background removed. This is how it will appear on the letter.'));
+          preview.hidden = false;
+        }, 'image/png');
+      };
+      img.src = URL.createObjectURL(f);
+    });
   });
 
   // ───────── rich text editor ─────────

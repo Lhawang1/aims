@@ -26,7 +26,7 @@ router.get('/new', (req, res) => {
 router.post('/', (req, res) => {
   const c = {
     purpose: req.body.purpose, purpose_detail: String(req.body.purpose_detail || '').trim() || null,
-    from_date: req.body.from_date || null, to_date: req.body.to_date || null, remarks: String(req.body.remarks || '').trim() || null,
+    from_date: req.body.from_date || null, to_date: req.body.to_date || null, remarks: lib.rich.isEmpty(req.body.remarks) ? null : lib.rich.sanitize(req.body.remarks),
   };
   const errors = [];
   if (!lib.CLEARANCE_PURPOSES.includes(c.purpose)) errors.push('Select the purpose of the clearance.');
@@ -82,7 +82,7 @@ router.post('/admin/:id', head, async (req, res) => {
   const back = `/clearance/admin/${c.id}`;
   if (c.status !== 'Pending') { flash(req, 'error', 'This application has already been decided.'); return res.redirect(back); }
   const decision = req.body.decision;
-  const remarks = String(req.body.decision_remarks || '').trim();
+  const remarks = lib.rich.isEmpty(req.body.decision_remarks) ? '' : lib.rich.sanitize(req.body.decision_remarks);
   const flags = lib.openAccountabilities(c.user_id);
   if (!['Issued', 'WithHeld'].includes(decision)) { flash(req, 'error', 'Choose Issue or Withhold.'); return res.redirect(back); }
   if (decision === 'WithHeld' && !remarks) { flash(req, 'error', 'Enter the reason for withholding; it is sent to the applicant.'); return res.redirect(back); }
@@ -111,7 +111,7 @@ router.post('/admin/:id', head, async (req, res) => {
     to: u?.email, subject: `Your audit clearance application: ${decision === 'Issued' ? 'Issued' : 'Withheld'}`,
     text: decision === 'Issued'
       ? `Dear ${u?.name},\n\nYour audit clearance (${updated.clearance_no}) has been issued. The certificate is attached and can also be downloaded from AIMS: ${config.appUrl}/clearance\n\nIt is valid for six months from ${lib.fmtDate(updated.decided_at)}.\n\nHead, Internal Audit`
-      : `Dear ${u?.name},\n\nYour audit clearance application has been withheld.\n\nReason: ${remarks}\n\nPlease contact the Internal Audit Department for details.\n\nHead, Internal Audit`,
+      : `Dear ${u?.name},\n\nYour audit clearance application has been withheld.\n\nReason: ${lib.rich.toText(remarks)}\n\nPlease contact the Internal Audit Department for details.\n\nHead, Internal Audit`,
     attachments, relatedType: 'clearance', relatedId: c.id, userId: req.user.id,
   });
   flash(req, 'success', decision === 'Issued' ? `Clearance ${updated.clearance_no} issued and emailed to ${u?.name}.` : `Clearance withheld. ${u?.name} has been notified.`);

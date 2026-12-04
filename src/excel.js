@@ -7,22 +7,26 @@ const TEMPLATES = {
     name: 'Audit_Plan_Template.xlsx',
     title: 'Druk Green Information System Centre - AuditPlan Dashboard',
     // Same layout as the DGPC audit plan sheet: title in row 1, headers in row 2.
-    columns: ['L1 Process', 'Process No', 'L2 Process', 'Business Unit', 'Process Description', 'Key Risk To Process', 'Process Owner',
+    columns: ['L1 Process', 'Process No', 'L2 Process', 'Business Unit', 'Process Description', 'Process Owner',
       'L', 'I', 'W', 'Risk Rating', 'Risk Category', 'Plant', 'Financial Year', 'Schedule'],
     aliases: { 'Key Risk To Process': ['Key Risk'], L: ['Likelihood'], I: ['Impact'], W: ['Weight', 'Weightage'] },
-    required: ['Process No', 'Key Risk To Process'],
+    // Every column is required: a plan with any column missing is rejected.
+    required: ['L1 Process', 'Process No', 'L2 Process', 'Business Unit', 'Process Description', 'Process Owner',
+      'L', 'I', 'W', 'Risk Rating', 'Risk Category', 'Plant', 'Financial Year', 'Schedule'],
     textColumns: ['Process No'],
-    widths: [18, 11, 26, 16, 50, 40, 16, 6, 6, 6, 12, 14, 9, 14, 10],
+    widths: [18, 11, 26, 16, 50, 16, 6, 6, 6, 12, 14, 9, 14, 10],
     sample: ['Strategic Plan', '01.01', 'Strategic Plan Review', 'CPSD', 'Examine the extent to which the strategic plan is being implemented.',
-      'Failure to achieve the strategic plans.', 'Head, CPSD', 3, 4, 12, 'MEDIUM', 'Strategic', 'CO', 2026, 'Q2'],
+      'Head, CPSD', 3, 4, 12, 'MEDIUM', 'Strategic', 'CO', 2026, 'Q2'],
   },
   users: {
     name: 'User_Information_Template.xlsx',
-    columns: ['Personnel No', 'First Name', 'Last Name', 'Email ID', 'Plant', 'Designation', 'Office', 'Status', 'Role'],
+    columns: ['Personnel No', 'First Name', 'Last Name', 'Email ID', 'Plant', 'Designation', 'Office', 'Status', 'Role', 'Password'],
     required: ['Personnel No', 'First Name', 'Email ID'],
-    textColumns: ['Personnel No'],
+    textColumns: ['Personnel No', 'Password'],
+    // Passwords are kept exactly as typed: no trimming, since a space can be part of a password.
+    untrimmed: ['Password'],
     idColumn: 'Personnel No',
-    sample: ['004521', 'Karma', 'Wangchuk', 'karma.w@example.com', 'CHP', 'Stores In-charge', 'Stores', 'Active', 'EMPLOYEE'],
+    sample: ['004521', 'Karma', 'Wangchuk', 'karma.w@example.com', 'CHP', 'Stores In-charge', 'Stores', 'Active', 'EMPLOYEE', 'Karma@2024'],
   },
 };
 
@@ -59,7 +63,7 @@ async function auditPlanTemplate() {
   }
   const notes = wb.addWorksheet('Instructions');
   notes.addRows([
-    ['Required: Process No and Key Risk To Process. Keep the title in row 1 and the headers in row 2.'],
+    ['Required: Process No. Keep the title in row 1 and the headers in row 2.'],
     ['Process No: text, e.g. 01.01 (format the column as Text so Excel does not change it to 1.01).'],
     ['L1 Process / L2 Process / Business Unit: taken from Process No Mapping when the Process No is there; otherwise fill them in.'],
     ['L (Likelihood) and I (Impact): whole numbers 1 to 5. W = L x I and is calculated if left blank.'],
@@ -92,6 +96,8 @@ async function template(kind) {
       ['Plant: the plant code or name from DGPC Structure (e.g. TALA, CHP).'],
       ['Status: Active or Inactive (blank = Active).'],
       ['Role (optional): AUDIT_HEAD, AUDITOR, PLANT_HEAD, ADMIN or EMPLOYEE. Blank = EMPLOYEE.'],
+      ['Password: the user\'s password from the existing system, either as typed or as a bcrypt hash (starts with $2a$, $2b$ or $2y$). The user signs in with it directly.'],
+      ['Password blank: the user gets the default password and must change it at first sign-in.'],
       ['Invalid rows are flagged individually; valid rows are still imported.'],
     ]);
     notes.getColumn(1).width = 90;
@@ -174,7 +180,8 @@ async function parse(buffer, kind) {
         if (typeof v === 'number' && (t.textColumns || []).includes(c) && kind === 'auditPlan') {
           rec._warn[c] = `${c} was stored as a number in Excel (${v}), so its format may have been lost (e.g. 01.10 becomes 1.1). Format the column as Text and re-type it.`;
         }
-        rec[c] = v instanceof Date ? v.toISOString().slice(0, 10) : v === null || v === undefined ? '' : String(v).trim();
+        const s = v instanceof Date ? v.toISOString().slice(0, 10) : v === null || v === undefined ? '' : String(v);
+        rec[c] = (t.untrimmed || []).includes(c) ? s : s.trim();
       }
       if (rec[c] !== '') empty = false;
     }

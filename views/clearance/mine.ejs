@@ -13,7 +13,7 @@
       <td class="nowrap sm"><%= lib.fmtDate(c.from_date) %><%= c.to_date ? ' – ' + lib.fmtDate(c.to_date) : '' %></td>
       <td class="nowrap sm"><%= lib.fmtDate(c.created_at) %></td><td class="nowrap sm"><%= lib.fmtDate(c.updated_at) %></td>
       <td><span class="badge <%= c.status === 'Issued' ? 'b-ok' : c.status === 'WithHeld' ? 'b-bad' : 'b-warn' %>"><%= c.status %></span>
-        <% if (c.status === 'WithHeld' && c.decision_remarks) { %><div class="sm"><%= c.decision_remarks %></div><% } %></td>
+        <% if (c.status === 'WithHeld' && c.decision_remarks) { %><div class="sm rich"><%- lib.rich.toHtml(c.decision_remarks) %></div><% } %></td>
       <td class="nowrap"><%= c.clearance_no || '' %></td>
       <td><% if (c.status === 'Issued') { %><a href="/clearance/<%= c.id %>/certificate">Download certificate</a><% } %></td>
     </tr>

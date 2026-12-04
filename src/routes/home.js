@@ -41,6 +41,24 @@ router.post('/logout', (req, res) => {
   res.redirect('/login');
 });
 
+// ---- My Profile: every user edits their own name, email, designation and office.
+// Personnel No, role and plant stay with DGPC Structure / Assign Roles because they decide what a user can see.
+router.get('/account/profile', requireLogin, (req, res) => res.render('profile', { title: 'My Profile', u: req.user, errors: [] }));
+router.post('/account/profile', requireLogin, (req, res) => {
+  const b = req.body, first = String(b.first_name || '').trim(), last = String(b.last_name || '').trim();
+  const d = { first_name: first, last_name: last || null, name: [first, last].filter(Boolean).join(' '), email: String(b.email || '').trim(),
+    designation: String(b.designation || '').trim() || null, office: String(b.office || '').trim() || null };
+  const errors = [];
+  if (!first) errors.push('First Name is required.');
+  if (!lib.isEmail(d.email)) errors.push('Enter a valid email address.');
+  if (errors.length) return res.render('profile', { title: 'My Profile', u: { ...req.user, ...d }, errors });
+  const before = Object.fromEntries(Object.keys(d).map((k) => [k, req.user[k] ?? null]));
+  db.users.update(req.user.id, { ...d, updated_at: now() });
+  lib.trail(req.user.id, 'profile_updated', 'user', req.user.id, { before, after: d });
+  flash(req, 'success', 'Profile updated.');
+  res.redirect('/account/profile');
+});
+
 router.get('/account/password', requireLogin, (req, res) => res.render('password', { title: 'Change password' }));
 
 router.post('/account/password', requireLogin, (req, res) => {
@@ -62,6 +80,8 @@ router.get('/', requireLogin, (req, res) => {
   const u = req.user;
   // Plant Heads only give the Plant Head Response (and apply for clearance), so that is their home page.
   if (u.role === 'PLANT_HEAD') return res.redirect('/responses/plant_head');
+  // Employees: their Direct (or Supervisory) Response if they are named on a PAC, otherwise My Clearance.
+  if (u.role === 'EMPLOYEE') { const s = access.namedResponseStages(u)[0]; return res.redirect(s ? `/responses/${s}` : '/clearance'); }
   const tasks = [];
   const add = (count, label, href) => count && tasks.push({ count, label, href });
 

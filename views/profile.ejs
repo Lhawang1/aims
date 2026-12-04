@@ -1,0 +1,18 @@
+<%- include('partials/top') %>
+<div class="page-head"><h1>My Profile</h1></div>
+<%- include('partials/errors', { errors }) %>
+<form method="post" action="/account/profile" class="card" style="max-width:560px">
+  <input type="hidden" name="_csrf" value="<%= csrf %>">
+  <div class="stack">
+    <div><label for="first_name">First Name</label><input id="first_name" name="first_name" value="<%= u.first_name || '' %>" autocomplete="given-name" required></div>
+    <div><label for="last_name">Last Name</label><input id="last_name" name="last_name" value="<%= u.last_name || '' %>" autocomplete="family-name"></div>
+    <div><label for="email">Email</label><input id="email" type="email" name="email" value="<%= u.email || '' %>" autocomplete="email" required><div class="hint">Audit notifications and reports are sent here.</div></div>
+    <div><label for="designation">Designation</label><input id="designation" name="designation" value="<%= u.designation || '' %>"></div>
+    <div><label for="office">Office</label><input id="office" name="office" value="<%= u.office || '' %>"></div>
+    <div><label>Personnel No</label><input value="<%= u.emp_id %>" disabled></div>
+    <div><label>Role</label><input value="<%= lib.ROLES[u.role] || u.role %>" disabled></div>
+    <div><label>Plant</label><input value="<%= u.plant_id ? lib.unitName(u.plant_id) : '—' %>" disabled><div class="hint">Personnel No, role and plant are changed by the System Admin / Audit Head.</div></div>
+  </div>
+  <div class="form-actions"><button class="btn">Save profile</button> <a class="btn secondary" href="/account/password">Change password</a></div>
+</form>
+<%- include('partials/bottom') %>

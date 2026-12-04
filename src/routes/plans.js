@@ -28,20 +28,33 @@ function page(req, res, result) {
   const plans = db.audit_plans.find((p) => p.fy === fy).sort((a, b) => (a.seq || 1e6) - (b.seq || 1e6)
     || String(a.process_no || '').localeCompare(String(b.process_no || ''), undefined, { numeric: true }) || a.id - b.id);
   const docs = db.plan_documents.find((d) => d.fy === fy).sort((a, b) => b.uploaded_at.localeCompare(a.uploaded_at));
+  // No file for this year: offer the newest file of any year, so the uploaded plan can always be opened.
+  const latestDoc = docs[0] || db.plan_documents.all().sort((a, b) => b.uploaded_at.localeCompare(a.uploaded_at))[0] || null;
   // Plant columns in the order of the latest Word plan, then any others.
   const order = docs.find((d) => d.plants?.length)?.plants || [];
   const seen = new Set(plans.flatMap((p) => Object.keys(schedulesOf(p))));
   const plantCols = [...order.filter((c) => seen.has(c)), ...[...seen].filter((c) => !order.includes(c)).sort()];
   const uniq = (k) => [...new Set(plans.map((p) => p[k]).filter(Boolean))].sort();
+  // One table line per process and plant, each with its own schedule (as in the old system).
+  const lines = plans.flatMap((p) => {
+    const s = schedulesOf(p);
+    const codes = plantCols.filter((c) => s[c]);
+    return codes.length ? codes.map((plant) => ({ p, plant, schedule: s[plant] })) : [{ p, plant: '', schedule: '' }];
+  });
   res.render('plans/index', {
     title: req.user.role === 'AUDIT_HEAD' ? 'Manage Audit Plan' : 'Audit Plan',
-    plans, fy, years, docs, plantCols, schedulesOf, QUARTER_ORDER,
+    plans, lines, fy, years, docs, latestDoc, plantCols, schedulesOf, QUARTER_ORDER,
     l1s: uniq('l1_process'), l2s: uniq('l2_process'), owners: uniq('process_owner'), result,
   });
 }
 
 // Plant Heads may view the plan (read-only); upload and template stay with audit staff.
 router.get('/', viewers, (req, res) => page(req, res, null));
+
+/** A complete Word plan (Annexure I layout) that passes every upload check: a model to copy. */
+router.get('/sample-word', staff, (req, res) => {
+  res.download(path.join(__dirname, '..', '..', 'assets', 'Sample_Annual_Internal_Audit_Plan.docx'), 'Sample_Annual_Internal_Audit_Plan.docx');
+});
 
 router.get('/template', staff, async (req, res) => {
   const buf = await excel.template('auditPlan');
@@ -59,14 +72,17 @@ function saveDocument(req, fy, extra) {
 
 const referenced = (planId) => db.notifications.count((n) => Number(n.audit_plan_id) === planId) > 0;
 
-/** Word plan (Annexure I): every auditable area becomes a plan row with its schedule per plant. */
+/** Word plan (Annexure I): every auditable area becomes a plan row with its schedule per plant.
+ *  All or nothing: if any column or cell is missing or wrong, the file is rejected and nothing is imported. */
 async function uploadDocx(req, res) {
   const parsed = await docx.read(req.file.buffer);
   const fail = (msg) => page(req, res, { file: req.file, inserted: 0, errors: [{ row: '-', errors: [msg] }], rejected: true });
   if (parsed.error) return fail(parsed.error);
   const plan = docx.parseAuditPlan(parsed.blocks);
   if (plan.error) return fail(plan.error);
-  if (!plan.rows.length) return fail('The Auditable Areas table has no process rows.');
+  if (plan.errors.length) {
+    return page(req, res, { file: req.file, inserted: 0, rejected: true, errors: plan.errors.map((m) => ({ row: '-', errors: [m] })) });
+  }
   const fy = lib.parseFy(req.body.fy) || plan.fy;
   if (!fy) return fail('The financial year was not found in the document title (e.g. "Annual Internal Audit Plan 2027"). Pick the Financial Year in the upload form.');
 
@@ -83,8 +99,9 @@ async function uploadDocx(req, res) {
   for (const r of plan.rows) {
     const proc = r.process_no ? lib.processByNo(r.process_no)
       : db.processes.findOne((p) => docx.norm(p.l2_process) === docx.norm(r.l2_process) && docx.norm(p.l1_process) === docx.norm(r.l1_process));
-    const row = { ...r, fy, process_no: proc?.process_no || r.process_no || '', business_unit: r.business_unit || proc?.business_unit || null,
-      process_description: r.process_description || proc?.process_description || null,
+    const prev = byKey.get(key(r)) || {};
+    // Every field is required in the file (see docx.parseAuditPlan); only Process No and Key Risk may come from elsewhere.
+    const row = { ...r, fy, process_no: proc?.process_no || r.process_no || prev.process_no || '', key_risk: r.key_risk || prev.key_risk || null,
       plant_id: null, schedule: null, source: 'Word', document_id: doc.id, upload_batch: batch };
     const old = byKey.get(key(r));
     if (old) { db.audit_plans.update(old.id, { ...row, updated_at: now() }); touched.add(old.id); updated++; }
@@ -119,6 +136,9 @@ router.post('/upload', requireRole('AUDIT_HEAD'), files.planFile, async (req, re
   for (const r of parsed.rows) {
     const e = [];
     const v = (c) => String(r[c] ?? '').trim();
+    // Every column is required (the numbers and lists are checked again below).
+    const blank = excel.TEMPLATES.auditPlan.columns.filter((c) => !v(c) && !r._warn?.[c]);
+    if (blank.length) e.push(`${blank.join(', ')} ${blank.length > 1 ? 'are' : 'is'} empty`);
 
     // Financial Year: a year (2026) or 2026-27; words get a number-format message.
     let fy = defaultFy;
@@ -133,7 +153,7 @@ router.post('/upload', requireRole('AUDIT_HEAD'), files.planFile, async (req, re
     const no = v('Process No');
     const proc = no ? lib.processByNo(no) : null;
     if (r._warn['Process No']) e.push(r._warn['Process No']);
-    else if (!no) e.push('Process No is required');
+    else if (!no) { /* reported as empty above */ }
     else if (!proc && (!v('L1 Process') || !v('L2 Process'))) e.push(`Process No "${no}" is not in Process No Mapping, so L1 Process and L2 Process must be filled in (missing: ${['L1 Process', 'L2 Process'].filter((c) => !v(c)).join(', ')})`);
     if (no && fy) {
       const key = `${fy}|${no.toLowerCase()}`;
@@ -141,7 +161,6 @@ router.post('/upload', requireRole('AUDIT_HEAD'), files.planFile, async (req, re
       else if (existing.has(key)) e.push(`Process No "${no}" is already in the ${lib.fyLabel(fy)} audit plan`);
       if (!seen.has(key)) seen.set(key, r._row);
     }
-    if (!v('Key Risk To Process')) e.push('Key Risk To Process is required');
 
     // L / I / W: number fields.
     const lErr = lib.numberError(v('L'), 'L (Likelihood)', { min: 1, max: 5, required: false });
@@ -172,12 +191,14 @@ router.post('/upload', requireRole('AUDIT_HEAD'), files.planFile, async (req, re
     if (e.length) errors.push({ row: r._row, errors: e });
     else good.push({ r, v, proc, fy, L, I, w, risk, cat, plant, schedule });
   }
+  // All or nothing: one bad row rejects the file, so a plan is never half imported.
+  if (errors.length) return page(req, res, { file: req.file, inserted: 0, errors, rejected: true });
   const batch = `PLAN-${Date.now()}`;
   const doc = good.length ? saveDocument(req, good[0].fy, { rows: good.length }) : null;
   for (const { v, proc, fy, L, I, w, risk, cat, plant, schedule } of good) {
     db.audit_plans.insert({ fy, process_no: proc?.process_no || v('Process No'),
       l1_process: proc?.l1_process || v('L1 Process'), l2_process: proc?.l2_process || v('L2 Process'), business_unit: proc?.business_unit || v('Business Unit') || null,
-      process_description: v('Process Description') || null, key_risk: v('Key Risk To Process'), process_owner: v('Process Owner') || null,
+      process_description: v('Process Description') || null, process_owner: v('Process Owner') || null,
       likelihood: L, impact: I, weight: w.weight, risk, risk_category: cat, plant_id: plant?.id || null, schedule,
       source: 'Excel', document_id: doc?.id || null, upload_batch: batch, created_by: req.user.id, created_at: now() });
   }
@@ -198,7 +219,10 @@ router.get('/documents/:id', viewers, async (req, res) => {
     html = await excel.toHtml(buf);
   }
   const others = db.plan_documents.find((x) => x.fy === d.fy && x.id !== d.id).sort((a, b) => b.uploaded_at.localeCompare(a.uploaded_at));
-  res.render('plans/document', { title: d.original_name, d, html, others });
+  const embed = req.query.embed === '1';
+  // Shown inside the Audit Plan page's viewer: allow framing by this site only.
+  if (embed) res.set({ 'X-Frame-Options': 'SAMEORIGIN', 'Content-Security-Policy': "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; font-src 'self'; script-src 'self'; frame-ancestors 'self'" });
+  res.render('plans/document', { title: d.original_name, d, html, others, embed: embed });
 });
 
 router.get('/documents/:id/download', viewers, (req, res) => {

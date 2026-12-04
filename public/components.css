@@ -278,6 +278,9 @@ td.lvl-med, .lvl-chip.lvl-med { background: #facc15; color: #422006; }
 td.lvl-low, .lvl-chip.lvl-low { background: #16a34a; color: #fff; }
 .lvl-chip { display: inline-block; padding: 1px 8px; border-radius: 4px; font-size: 11.5px; font-weight: 650; }
 .clamp { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; max-width: 340px; }
+/* audit plan, compact view: long text squeezed to one line until "Show all fields" (or click the row for everything) */
+.plan-table.dt-compact .clamp { -webkit-line-clamp: 1; max-width: 240px; }
+.plan-table.dt-compact td { padding-top: 6px; padding-bottom: 6px; }
 .qsum { display: flex; flex-direction: column; gap: 2px; font-size: 12px; min-width: 170px; }
 .qline { white-space: nowrap; }
 .qchip { display: inline-block; min-width: 24px; text-align: center; padding: 0 5px; margin-right: 5px; border-radius: 4px; font-size: 11px; font-weight: 700; }
@@ -304,3 +307,12 @@ th.c, td.c { text-align: center; }
 }
 .btn.danger-soft { background: #d9536f; border-color: #d9536f; color: #fff; }
 .btn.danger-soft:hover { background: #c23e5b; border-color: #c23e5b; color: #fff; }
+
+/* Uploaded audit plan viewer (dialog) */
+dialog.modal.doc-modal { width: min(1200px, calc(100vw - 32px)); }
+.doc-frame { width: 100%; height: calc(100vh - 260px); min-height: 360px; border: 1px solid var(--line-soft); border-radius: 8px; background: #fff; }
+
+/* Signature upload preview (background removed in the browser) */
+.sig-preview { display: flex; align-items: center; gap: 12px; margin-top: 8px; }
+.sig-preview img { max-height: 70px; max-width: 260px; padding: 6px; border: 1px dashed var(--line); border-radius: 4px;
+  background: repeating-conic-gradient(#eee 0 25%, #fff 0 50%) 0 0 / 12px 12px; }

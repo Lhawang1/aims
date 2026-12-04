@@ -23,7 +23,7 @@
     <div class="row"><label for="auditor_comments">Auditor's Comments</label><div><textarea id="auditor_comments" name="auditor_comments" data-rich <%= ro %>><%- lib.rich.sanitize(e.auditor_comments) %></textarea></div></div>
     <hr>
     <div class="row"><label for="status">Status</label><div><select id="status" name="status" <%= dis %>><% for (const s of lib.EXTERNAL_STATUSES) { %><option <%= e.status === s ? 'selected' : '' %>><%= s %></option><% } %></select></div></div>
-    <div class="row"><label for="management_response">Management Response</label><div><textarea id="management_response" name="management_response" <%= ro %>><%= e.management_response || '' %></textarea></div></div>
+    <div class="row"><label for="management_response">Management Response</label><div><textarea id="management_response" name="management_response" data-rich <%= ro %>><%- lib.rich.toHtml(e.management_response) %></textarea></div></div>
     <div class="row"><label>Supporting Documents</label><div>
       <% if (attachments.length) { %><ul class="files grid2"><% for (const a of attachments) { %><li><a class="file-link" href="/attachments/<%= a.id %>"><%- icon('paperclip') %><%= a.original_name %></a> <span class="muted sm"><%= lib.fmtSize(a.size) %></span></li><% } %></ul><% } %>
       <% if (canEdit) { %><input type="file" name="files" multiple data-dropzone data-accept=".pdf,.jpg,.jpeg,.png,.doc,.docx,.xls,.xlsx" data-max-mb="10"><div class="hint">pdf, jpg, png, docx, xlsx · max 10 MB each</div><% } %><%- err('files') %></div></div>

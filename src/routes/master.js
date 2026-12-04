@@ -182,11 +182,19 @@ router.post('/users/upload', files.excel, async (req, res) => {
     const role = (r.Role || 'EMPLOYEE').toUpperCase().replace(/\s+/g, '_');
     if (!res.locals.canAssignRoles && role !== 'EMPLOYEE') e.push(`Role "${r.Role}": only the System Admin or Internal Auditor Head can upload users with a role other than Employee`);
     if (!ROLE_KEYS.includes(role)) e.push(`Role "${r.Role}" must be one of ${ROLE_KEYS.join(', ')}`);
+    // Password from the existing system: a bcrypt hash is kept as-is, plain text is hashed here.
+    // Blank falls back to the default password, which must be changed at first sign-in.
+    const pw = String(r.Password || '');
+    const isBcrypt = /^\$2[aby]\$\d{2}\$[./A-Za-z0-9]{53}$/.test(pw);
+    // Other hash formats (MD5/SHA hex, $1$, $5$, $6$, argon2…) can't be checked by AIMS: hashing them again would lock the user out.
+    const otherHash = !isBcrypt && (/^\$[\w-]+\$.+\$/.test(pw) || /^([a-f0-9]{32}|[a-f0-9]{40}|[a-f0-9]{64}|[a-f0-9]{128})$/i.test(pw));
+    if (otherHash) e.push('Password looks like a hash that AIMS cannot use (only bcrypt hashes starting $2a$, $2b$ or $2y$, or plain-text passwords, are supported)');
     if (e.length) { errors.push({ row: r._row, empId: r['Personnel No'], name: [r['First Name'], r['Last Name']].filter(Boolean).join(' '), errors: e }); continue; }
+    const passwordHash = !pw ? hash : isBcrypt ? pw.replace(/^\$2y\$/, '$2a$') : bcrypt.hashSync(pw, 10);
     const u = db.users.insert({
       emp_id: empId, first_name: r['First Name'], last_name: r['Last Name'] || null, name: [r['First Name'], r['Last Name']].filter(Boolean).join(' '),
       email: r['Email ID'].trim(), designation: r.Designation || null, office: r.Office || null, plant_id: plant?.id || null, department_id: null,
-      role, password_hash: hash, must_change_password: 1, active: status === 'Active' ? 1 : 0, created_at: now(), updated_at: now(),
+      role, password_hash: passwordHash, must_change_password: pw ? 0 : 1, active: status === 'Active' ? 1 : 0, created_at: now(), updated_at: now(),
     });
     lib.trail(req.user.id, 'user_imported', 'user', u.id, { emp_id: empId });
     imported++;

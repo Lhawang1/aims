@@ -99,6 +99,56 @@ router.post('/report', staff, async (req, res) => {
   res.redirect(`/followup?report=${rep.id}`);
 });
 
+// ---- Follow-Up Report Dashboard: every follow-up report ever generated ----
+const ORDINAL = { Q1: 'First', Q2: 'Second', Q3: 'Third', Q4: 'Fourth' };
+
+/** Report frequency + year as the old DGPC dashboard shows them, from the report's saved parameters. */
+function describeReport(r) {
+  const p = (() => { try { return JSON.parse(r.params_json || '{}'); } catch { return {}; } })();
+  let frequency, scope = '';
+  if (p.quarter && ORDINAL[p.quarter]) {
+    frequency = `${ORDINAL[p.quarter]} Quarter Follow Up Report`;
+    scope = `${lib.QUARTER_MONTHS[p.quarter] || ''}`;
+  } else if (p.engagement_ids === 'all') {
+    frequency = 'All Engagements Follow Up Report';
+    scope = 'All engagements';
+  } else {
+    frequency = 'Engagement Follow Up Report';
+    scope = lib.asArray(p.engagement_ids).map((id) => lib.engagementLabel(db.notifications.get(Number(id)))).filter(Boolean).join(', ');
+  }
+  const fy = p.fy ? Number(p.fy) : lib.fyOf(r.created_at);
+  return { frequency, scope, year: lib.fyLabel(fy), externals: p.externals ?? 0, internals: p.internals ?? 0,
+    exists: !!(r.file_path && fs.existsSync(r.file_path)) };
+}
+
+router.get('/reports', staff, (req, res) => {
+  const list = db.reports.find((r) => r.kind === 'Follow-up').sort((a, b) => b.id - a.id)
+    .map((r) => ({ ...r, ...describeReport(r), by: lib.user(r.created_by)?.name || '' }));
+  res.render('followup/reports', { title: 'Follow-Up Report Dashboard', list });
+});
+
+// Download the ticked reports together as one .zip.
+router.post('/reports/download', staff, async (req, res) => {
+  const ids = lib.asArray(req.body.ids).map(Number).filter(Boolean);
+  const files = ids.map((id) => db.reports.get(id)).filter((r) => r && r.kind === 'Follow-up' && r.file_path && fs.existsSync(r.file_path));
+  if (!files.length) { flash(req, 'error', 'Tick at least one report that still has its file.'); return res.redirect('/followup/reports'); }
+  if (files.length === 1) return res.download(files[0].file_path, files[0].file_name);
+  const JSZip = require('jszip');
+  const zip = new JSZip();
+  const used = new Set();
+  for (const r of files) {
+    let name = r.file_name || path.basename(r.file_path);
+    if (used.has(name)) name = `${r.id}_${name}`;
+    used.add(name);
+    zip.file(name, fs.readFileSync(r.file_path));
+  }
+  lib.trail(req.user.id, 'followup_reports_downloaded', 'report', null, { ids: files.map((r) => r.id) });
+  const buf = await zip.generateAsync({ type: 'nodebuffer' });
+  res.set('Content-Type', 'application/zip');
+  res.set('Content-Disposition', `attachment; filename="Follow-up_reports_${new Date().toISOString().slice(0, 10)}.zip"`);
+  res.send(buf);
+});
+
 router.get('/reports/:id/download', staff, (req, res) => {
   const r = db.reports.get(Number(req.params.id));
   if (!r || r.kind !== 'Follow-up' || !fs.existsSync(r.file_path)) return notFound(res);

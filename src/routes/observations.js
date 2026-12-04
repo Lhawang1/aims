@@ -70,7 +70,7 @@ router.post('/reports', editors, async (req, res) => {
   // Final report: open the editor first so the report text can be changed before it is issued.
   if (kind === 'Final' && req.body.confirm !== '1') return editor(req, res, { form, obs });
   const rep = await generate(req, kind, form, obs, kind === 'Final' ? textFrom(req.body) : null);
-  if (rep.noFinanceHead) flash(req, 'error', 'No Finance Head is set up, so the Draft report went to the Plant Head only. Give a user the Finance Head role in Assign Roles.');
+  if (rep.noFinanceHead) flash(req, 'error', `No Finance Head is set up, so the ${kind} report went to the Plant Head only. Give a user the Finance Head role in Assign Roles.`);
   res.redirect(`/observations?report=${rep.id}`);
 });
 
@@ -115,9 +115,10 @@ async function generate(req, kind, form, obs, text) {
     file_path: file, file_name: path.basename(file), created_by: req.user.id, created_at: now(),
   });
   const ph = lib.plantHeadOf(form.plant_id);
+  // Both the Draft and the Final report go to the Finance Head and the Plant Head only.
+  const fh = lib.financeHeadsFor(form.plant_id);
   if (kind === 'Draft') {
-    // The Draft report goes to the Finance Head and the Plant Head only. Generating it is what opens the responses.
-    const fh = lib.financeHeadsFor(form.plant_id);
+    // Generating the Draft is what opens the responses.
     mailer.queue({
       to: [...fh.map((u) => u.email), ph?.email].filter(Boolean), subject: `Draft Internal Audit Report: ${lib.unitName(form.plant_id)}`,
       text: `Please find attached the draft internal audit report for ${lib.unitName(form.plant_id)}, engagement ${engTitle(form)} (${obs.length} observation(s)).\n\nThe accountable persons can now give their management responses in AIMS.\n\nHead, Internal Audit`,
@@ -139,19 +140,13 @@ async function generate(req, kind, form, obs, text) {
     lib.trail(req.user.id, 'report_generated', 'report', rep.id, { kind, observations: obs.length, to: 'Finance Head, Plant Head' });
     return Object.assign(rep, { noFinanceHead: !fh.length, noPlantHead: !ph });
   }
-  const to = new Set(lib.usersByRole('AUDIT_HEAD').map((h) => h.email).filter(Boolean));
-  if (ph?.email) to.add(ph.email);
-  for (const o of obs) {
-    const a = lib.analysisOf(o.pac_id) || {};
-    for (const id of [a.direct_user_id, a.supervisory_user_id, a.plant_head_user_id]) { const u = lib.user(id); if (u?.email) to.add(u.email); }
-  }
   mailer.queue({
-    to: [...to], subject: `${kind} Internal Audit Report: ${lib.unitName(form.plant_id)}`,
+    to: [...new Set([...fh.map((u) => u.email), ph?.email].filter(Boolean))], subject: `${kind} Internal Audit Report: ${lib.unitName(form.plant_id)}`,
     text: `Please find attached the ${kind.toLowerCase()} internal audit report for ${lib.unitName(form.plant_id)}, engagement ${engTitle(form)} (${obs.length} observation(s)).\n\nHead, Internal Audit`,
     attachments: [{ filename: rep.file_name, path: file }], relatedType: 'report', relatedId: rep.id, userId: req.user.id,
   });
-  lib.trail(req.user.id, 'report_generated', 'report', rep.id, { kind, observations: obs.length, edited: Boolean(text) });
-  return rep;
+  lib.trail(req.user.id, 'report_generated', 'report', rep.id, { kind, observations: obs.length, edited: Boolean(text), to: 'Finance Head, Plant Head' });
+  return Object.assign(rep, { noFinanceHead: !fh.length, noPlantHead: !ph });
 }
 
 /** Edit an issued Final report: reopens the editor with its saved text; saving makes a new version. */
@@ -216,7 +211,7 @@ router.post('/:id', editors, (req, res) => {
 router.post('/:id/close', requireRole('AUDIT_HEAD'), (req, res) => {
   const o = load(req, res);
   if (!o) return;
-  const remarks = String(req.body.closure_remarks || '').trim();
+  const remarks = lib.rich.isEmpty(req.body.closure_remarks) ? '' : lib.rich.sanitize(req.body.closure_remarks);
   if (o.status !== 'Open') { flash(req, 'error', 'This observation is already closed.'); return res.redirect(`/observations/${o.id}`); }
   if (!remarks) { flash(req, 'error', 'Enter closure remarks.'); return res.redirect(`/observations/${o.id}`); }
   db.observations.update(o.id, { status: 'Closed', closure_remarks: remarks, closed_at: now(), updated_at: now() });

@@ -22,6 +22,14 @@
     // Plant Heads only give the Plant Head Response and apply for clearance.
     nav.push({ group: 'PAC', items: [{ href: '/responses/plant_head', label: 'Plant Head Response', icon: 'factory' }] });
     nav.push({ group: 'Audit clearance', items: [{ href: '/clearance', label: 'My Clearance', icon: 'badge-check' }] });
+  } else if (r === 'EMPLOYEE') {
+    // Employees only see My Clearance, plus the response tab(s) they are named the accountable person for.
+    const named = access.namedResponseStages(user);
+    nav.push({ group: 'PAC', items: [
+      named.includes('direct') && { href: '/responses/direct', label: 'Direct Response', icon: 'reply' },
+      named.includes('supervisory') && { href: '/responses/supervisory', label: 'Supervisory Response', icon: 'user-check' },
+    ] });
+    nav.push({ group: 'Audit clearance', items: [{ href: '/clearance', label: 'My Clearance', icon: 'badge-check' }] });
   } else {
   nav.push({ group: null, items: [{ href: '/', label: 'Dashboard', icon: 'layout-dashboard' }] });
   if (staff) nav.push({ group: 'Audit', items: [
@@ -43,6 +51,7 @@
   if (staff) nav.push({ group: 'Follow-Up & Review', items: [
     { href: '/external', label: 'External Audit Dashboard', icon: 'landmark' },
     { href: '/followup', label: 'Pending Observation Dashboard', icon: 'clipboard-list' },
+    { href: '/followup/reports', label: 'Follow-Up Report Dashboard', icon: 'file-text' },
   ] });
   // DGPC Structure is visible to everyone except Plant Heads; the create/assign screens only to those who can change master data.
   const editor = r === 'ADMIN' || head;
@@ -53,6 +62,7 @@
     { href: '/master/users/new', label: 'User Creation', icon: 'user-plus' },
     { href: '/master/users', label: 'User Information', icon: 'users' },
     editor && { href: '/master/roles', label: 'Assign Roles', icon: 'user-cog' },
+    editor && { href: '/data', label: 'Dropdown Data', icon: 'list-plus' },
   ] });
   nav.push({ group: 'Audit clearance', items: [
     { href: '/clearance', label: 'My Clearance', icon: 'badge-check' },
@@ -96,7 +106,7 @@
   <div class="main">
     <header class="topbar">
       <button class="icon-btn menu-btn" type="button" data-toggle="sidebar" aria-label="Open menu" aria-controls="sidebar"><%- icon('menu') %></button>
-<% if (user.role !== 'PLANT_HEAD') { %>
+<% if (user.role !== 'PLANT_HEAD' && user.role !== 'EMPLOYEE') { %>
       <form class="topsearch" method="get" action="/search" role="search">
         <%- icon('search') %>
         <input type="search" name="q" placeholder="Search audits, PAC, observations…" aria-label="Search" value="<%= path === '/search' ? (query.q || '') : '' %>">
@@ -109,6 +119,7 @@
           </summary>
           <div class="menu">
             <div class="menu-head"><strong><%= user.name %></strong><small>Employee ID <%= user.emp_id %><%= user.plant_id ? ' · ' + lib.unitName(user.plant_id) : '' %></small></div>
+            <a href="/account/profile"><%- icon('user') %>My profile</a>
             <a href="/account/password"><%- icon('key-round') %>Change password</a>
             <form method="post" action="/logout"><input type="hidden" name="_csrf" value="<%= csrf %>"><button type="submit"><%- icon('log-out') %>Sign out</button></form>
           </div>

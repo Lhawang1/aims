@@ -147,11 +147,11 @@ const analysisOf = (pacId) => db.pac_analysis.findOne((a) => a.pac_id === Number
 // ---- Engagement reference: one engagement notification = one audit, e.g. "KHP-2026(01/10/2025 - 31/10/2026)" ----
 const dmy = (d) => { const s = String(d || '').slice(0, 10); return /^\d{4}-\d{2}-\d{2}$/.test(s) ? s.split('-').reverse().join('/') : ''; };
 /** Plant code + year of the end date ("KHP-2026"); a second engagement for the same plant and year gets "-2", and so on. */
+const engagementKey = (x) => `${unitCode(x.plant_id) || 'DGPC'}-${String(x.end_date || x.start_date || '').slice(0, 4) || x.fy}`;
 function engagementNo(n) {
   if (!n) return '';
-  const key = (x) => `${unitCode(x.plant_id) || 'DGPC'}-${String(x.end_date || x.start_date || '').slice(0, 4) || x.fy}`;
-  const k = key(n);
-  const before = db.notifications.count((x) => x.id < n.id && key(x) === k);
+  const k = engagementKey(n);
+  const before = db.notifications.count((x) => x.id < n.id && engagementKey(x) === k);
   return before ? `${k}-${before + 1}` : k;
 }
 const engagementLabel = (n) => (n ? `${engagementNo(n)}(${dmy(n.start_date)} - ${dmy(n.end_date)})` : '');
@@ -247,7 +247,7 @@ module.exports = {
   validateEmpId, numberError, pacOrder, isEmail, splitEmails, weightOf, matrixRisk, riskPill,
   fyOf, fyLabel, fyShort, parseFy, quarterRange, quarterOfDate, trail,
   user, unit, unitName, unitCode, ALL_PLANTS_LABEL, extPlantName, extPlantCode, fullName, userName, plants, units, activeUsers, usersByRole, plantHeadOf, plantOwners, plantOfUnit,
-  dmy, engagementNo, engagementLabel, engagementOf,
+  dmy, engagementKey, engagementNo, engagementLabel, engagementOf,
   processByNo, analysisOf, observationOfPac, draftReportOf, finalReportOf, draftGenerated, financeHeadsFor, openAccountabilities, pacStatusLabel,
   fmtDate, fmtDateTime, isoDate, fmtSize, toInputDate, pad3, matches, inRange, asArray, safePath, initials,
   rich,

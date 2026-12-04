@@ -1,4 +1,7 @@
-<%- include('../partials/top') %>
+<% if (embed) { %><!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title><%= d.original_name %></title>
+<link rel="stylesheet" href="/static/style.css?v=<%= assetV %>"><link rel="stylesheet" href="/static/components.css?v=<%= assetV %>">
+<style>body{background:#fff;margin:0;padding:0}.doc-view{border:0;box-shadow:none;max-width:none;padding:18px 24px}</style></head>
+<body><article class="doc-view"><%- html %></article></body></html><% } else { %><%- include('../partials/top') %>
 <div class="page-head">
   <div><h1>Uploaded Audit Plan</h1>
     <p class="sub"><span class="badge <%= d.kind === 'Word' ? 'b-info' : 'b-ok' %>"><%= d.kind %></span> <b><%= d.original_name %></b> · FY <%= lib.fyLabel(d.fy) %> · uploaded <%= lib.fmtDateTime(d.uploaded_at) %> by <%= lib.user(d.uploaded_by)?.name || '' %> · <%= d.rows || 0 %> plan rows taken</p></div>
@@ -12,3 +15,4 @@
 <% if (others.length) { %><p class="muted" style="margin:-6px 0 12px">Other uploads for this year: <% others.forEach((o, i) => { %><%= i ? ' · ' : '' %><a href="/plans/documents/<%= o.id %>"><%= o.original_name %></a> (<%= lib.fmtDateTime(o.uploaded_at) %>)<% }) %></p><% } %>
 <article class="doc-view" id="docView"><%- html %></article>
 <%- include('../partials/bottom') %>
+<% } %>

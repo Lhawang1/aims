@@ -4,10 +4,11 @@
  *
  *   read(buffer)          -> { blocks }   paragraphs and tables, in document order
  *   toHtml(blocks)        -> HTML string  for "View uploaded plan" (headings, lists, tables with merges/shading)
- *   parseAuditPlan(blocks)-> { fy, rows, warnings, error }
+ *   parseAuditPlan(blocks)-> { fy, rows, plants, warnings, errors } or { error }
  *
  * The plan rows come from the "AUDITABLE AREAS and Risk Ratings" table
- * (L1, L2, Business Unit, Process Owner, W, Risk Rating, Risk Category; merged
+ * (L1, L2, Business Unit, Process Description, Process Owner, L, I, W, Risk Rating,
+ * Risk Category, all required; merged
  * cells are filled down) joined with the "Audit schedule" table (one quarter per
  * plant/subsidiary column).
  */
@@ -208,8 +209,18 @@ function filled(t) {
 }
 const headerIndex = (rows, test) => rows.findIndex((r) => test(r.map((x) => norm(x))));
 
+/** Risk band of W = L x I (same as lib.weightOf): High 15-25, Medium 8-12, Low 1-6. */
+const bandOf = (w) => (w >= 15 ? 'High' : w >= 8 ? 'Medium' : 'Low');
+
+/**
+ * Strict: every column of the Auditable Areas table must be present and every cell filled,
+ * L and I must be 1-5, W must equal L x I and Risk Rating must match W. Every area must have a
+ * quarter (Q1-Q4, or "Covered at ...") for every plant in the Audit schedule table.
+ * Any problem goes to `errors`, and the caller rejects the whole file.
+ */
 function parseAuditPlan(blocks) {
   const warnings = [];
+  const errors = [];
   const tables = blocks.filter((b) => b.type === 'table');
   const allText = blocks.filter((b) => b.type === 'p').map((b) => b.text).join('\n');
   const fyMatch = /AUDIT\s+PLAN\s*(?:FOR\s*(?:THE\s*)?(?:FY|FINANCIAL\s+YEAR)?\s*)?(20\d{2})/i.exec(allText) || /\b(?:FY|Financial Year)\s*(20\d{2})/i.exec(allText);
@@ -224,38 +235,64 @@ function parseAuditPlan(blocks) {
   }
   if (!areas) return { error: 'Could not find the "Auditable Areas and Risk Ratings" table (with L1 Processes, L2 Processes and Risk Rating columns) in the document.' };
   const H = areas[areaHead].map((x) => norm(x));
-  const col = (...names) => H.findIndex((x) => names.some((n) => x === n || x.startsWith(n)));
+  // Header names are compared after the same normalising as the document ("Business" -> "busines").
+  // One-letter headers (L, I, W) must match exactly, or "l" would match "L1 Processes".
+  const col = (...names) => H.findIndex((x) => names.map(norm).some((n) => x === n || (n.length > 1 && x.startsWith(n))));
   const c = {
-    l1: col('l1 proce'), l2: col('l2 proce'), bu: col('business unit'), owner: col('proces owner'),
-    l: col('l', 'likelihood'), i: col('i', 'impact'), w: col('w', 'weight'), risk: col('risk rating'), cat: col('risk category'),
-    no: col('proces no'), desc: col('proces description'), key: col('key risk'),
+    l1: col('l1 process'), l2: col('l2 process'), bu: col('business unit'), desc: col('process description', 'description'), owner: col('process owner'),
+    l: col('l', 'likelihood'), i: col('i', 'impact'), w: col('w', 'weight', 'weightage'), risk: col('risk rating'), cat: col('risk category'),
+    no: col('process no'), key: col('key risk'),
   };
+  const REQUIRED = [['l1', 'L1 Processes'], ['l2', 'L2 Processes'], ['bu', 'Business Unit'], ['desc', 'Process Description'], ['owner', 'Process Owner'],
+    ['l', 'L (Likelihood)'], ['i', 'I (Impact)'], ['w', 'W (Weightage)'], ['risk', 'Risk Rating'], ['cat', 'Risk Category']];
+  const missingCols = REQUIRED.filter(([k]) => c[k] < 0).map(([, label]) => label);
+  if (missingCols.length) {
+    return { error: `The "Auditable Areas and Risk Ratings" table is missing these columns: ${missingCols.join(', ')}. `
+      + `It must have all of: ${REQUIRED.map(([, label]) => label).join(', ')}. Download the sample Word plan to see the layout.` };
+  }
   const byKey = new Map();
   const rows = [];
   for (let r = areaHead + 1; r < areas.length; r++) {
     const a = areas[r];
     const get = (k) => (c[k] >= 0 ? clean(a[c[k]]) : '');
+    if (a.every((x) => !clean(x))) continue; // blank line
     const l1 = get('l1'), l2 = get('l2');
-    if (!l1 && !l2) continue;
-    if (!l2) { warnings.push(`Areas table row ${r + 1}: L2 Process is empty, skipped.`); continue; }
+    const where = `Auditable Areas row ${r + 1}${l2 ? ` (${l2})` : ''}`;
+    const e = [];
+    const empty = REQUIRED.filter(([k]) => !get(k)).map(([, label]) => label);
+    if (empty.length) e.push(`${empty.join(', ')} ${empty.length > 1 ? 'are' : 'is'} empty`);
     const key = `${norm(l1)}|${norm(l2)}`;
     const owner = get('owner');
-    if (byKey.has(key)) { // a merged process split over two rows (e.g. two process owners)
+    if (l1 && l2 && byKey.has(key)) { // a merged process split over two rows (e.g. two process owners)
       const x = byKey.get(key);
       if (owner && !x.process_owner.split('; ').includes(owner)) x.process_owner = x.process_owner ? `${x.process_owner}; ${owner}` : owner;
+      if (e.length) errors.push(`${where}: ${e.join('; ')}.`);
       continue;
     }
-    const num = (k) => { const v = get(k); if (!v) return null; const n = Number(v.replace(/[^\d.]/g, '')); return Number.isFinite(n) && v.replace(/[^\d.]/g, '') ? n : null; };
+    const intOf = (k, label, max) => {
+      const v = get(k);
+      if (!v) return null;
+      if (!/^\d+$/.test(v)) { e.push(`${label} "${v}" must be a whole number`); return null; }
+      const n = Number(v);
+      if (n < 1 || n > max) { e.push(`${label} ${n} must be from 1 to ${max}`); return null; }
+      return n;
+    };
+    const L = intOf('l', 'L (Likelihood)', 5), I = intOf('i', 'I (Impact)', 5), W = intOf('w', 'W (Weightage)', 25);
+    if (L && I && W && W !== L * I) e.push(`W is ${W} but L x I = ${L} x ${I} = ${L * I}`);
     const riskRaw = get('risk');
-    const risk = /^high/i.test(riskRaw) ? 'High' : /^med/i.test(riskRaw) ? 'Medium' : /^low/i.test(riskRaw) ? 'Low' : null;
-    if (riskRaw && !risk) warnings.push(`"${l2}": Risk Rating "${riskRaw}" is not High, Medium or Low; left blank.`);
+    const risk = /^high$/i.test(riskRaw) ? 'High' : /^med(ium)?$/i.test(riskRaw) ? 'Medium' : /^low$/i.test(riskRaw) ? 'Low' : null;
+    if (riskRaw && !risk) e.push(`Risk Rating "${riskRaw}" must be High, Medium or Low`);
+    else if (risk && L && I && bandOf(L * I) !== risk) e.push(`Risk Rating is ${risk} but W = ${L * I} gives ${bandOf(L * I)} (Low 1-6, Medium 8-12, High 15-25)`);
+    if (e.length) errors.push(`${where}: ${e.join('; ')}.`);
+    if (!l1 || !l2) continue;
     const x = {
-      seq: rows.length + 1, l1_process: l1, l2_process: l2, business_unit: get('bu') || null, process_owner: owner || '',
-      process_no: get('no'), process_description: get('desc') || null, key_risk: get('key') || null,
-      likelihood: num('l'), impact: num('i'), weight: num('w'), risk, risk_category: get('cat') || null, schedules: {},
+      seq: rows.length + 1, l1_process: l1, l2_process: l2, business_unit: get('bu'), process_owner: owner,
+      process_no: get('no'), process_description: get('desc'), key_risk: get('key') || null,
+      likelihood: L, impact: I, weight: W, risk, risk_category: get('cat'), schedules: {}, _where: where,
     };
     byKey.set(key, x); rows.push(x);
   }
+  if (!rows.length && !errors.length) errors.push('The "Auditable Areas and Risk Ratings" table has no process rows.');
 
   // 2) Audit schedule: L1, L2, then one column per plant/subsidiary with Q1..Q4 (or "Covered at CO")
   let sched = null, sHead = -1;
@@ -265,32 +302,46 @@ function parseAuditPlan(blocks) {
     if (h >= 0 && rs.slice(h + 1).some((r) => r.some((x) => /^q[1-4]$/i.test(clean(x))))) { sched = rs; sHead = h; break; }
   }
   let plants = [];
-  if (sched) {
-    const head = sched[sHead];
-    const n = head.map((x) => norm(x));
-    const i1 = n.findIndex((x) => x.startsWith('l1')), i2 = n.findIndex((x) => x.startsWith('l2'));
-    plants = head.map((x, i) => ({ i, code: clean(x) })).filter((p) => p.i !== i1 && p.i !== i2 && p.code);
-    const unmatched = [];
-    for (let r = sHead + 1; r < sched.length; r++) {
-      const s = sched[r];
-      const l1 = clean(s[i1]), l2 = clean(s[i2]);
-      if (!l2) continue;
-      const n1 = norm(l1), n2 = norm(l2);
-      const target = rows.find((x) => norm(x.l2_process) === n2 && (norm(x.l1_process).startsWith(n1) || n1.startsWith(norm(x.l1_process))))
-        || rows.find((x) => norm(x.l2_process) === n2 && rows.filter((y) => norm(y.l2_process) === n2).length === 1)
-        || rows.find((x) => (norm(x.l2_process).startsWith(n2) || n2.startsWith(norm(x.l2_process))) && (norm(x.l1_process).startsWith(n1) || n1.startsWith(norm(x.l1_process))));
-      if (!target) { unmatched.push(`${l1} › ${l2}`); continue; }
-      for (const p of plants) {
-        const v = clean(s[p.i]);
-        if (!v) continue;
-        const q = /^q([1-4])$/i.exec(v);
-        target.schedules[p.code] = q ? `Q${q[1]}` : v; // e.g. "Covered at CO"
-      }
+  if (!sched) {
+    errors.push('No "Audit schedule" table was found. It needs L1 Processes, L2 Processes and one column per plant/subsidiary with the quarter (Q1 to Q4) for each process.');
+    return { fy, rows, plants, warnings, errors };
+  }
+  const head = sched[sHead];
+  const n = head.map((x) => norm(x));
+  const i1 = n.findIndex((x) => x.startsWith('l1')), i2 = n.findIndex((x) => x.startsWith('l2'));
+  plants = head.map((x, i) => ({ i, code: clean(x) })).filter((p) => p.i !== i1 && p.i !== i2 && p.code);
+  if (!plants.length) errors.push('The "Audit schedule" table has no plant/subsidiary columns.');
+  const unmatched = [];
+  const scheduled = new Set();
+  for (let r = sHead + 1; r < sched.length; r++) {
+    const s = sched[r];
+    const l1 = clean(s[i1]), l2 = clean(s[i2]);
+    if (!l2) { if (s.some((x) => clean(x))) errors.push(`Audit schedule row ${r + 1}: L2 Process is empty.`); continue; }
+    const n1 = norm(l1), n2 = norm(l2);
+    const target = rows.find((x) => norm(x.l2_process) === n2 && (norm(x.l1_process).startsWith(n1) || n1.startsWith(norm(x.l1_process))))
+      || rows.find((x) => norm(x.l2_process) === n2 && rows.filter((y) => norm(y.l2_process) === n2).length === 1)
+      || rows.find((x) => (norm(x.l2_process).startsWith(n2) || n2.startsWith(norm(x.l2_process))) && (norm(x.l1_process).startsWith(n1) || n1.startsWith(norm(x.l1_process))));
+    if (!target) { unmatched.push(`${l1} › ${l2}`); continue; }
+    scheduled.add(target);
+    const bad = [], blank = [];
+    for (const p of plants) {
+      const v = clean(s[p.i]);
+      if (!v) { blank.push(p.code); continue; }
+      const q = /^q([1-4])$/i.exec(v);
+      if (!q && !/^covered/i.test(v)) bad.push(`${p.code} "${v}"`);
+      target.schedules[p.code] = q ? `Q${q[1]}` : v; // e.g. "Covered at CO"
     }
-    if (unmatched.length) warnings.push(`Audit schedule rows with no matching auditable area (schedule not linked): ${unmatched.join('; ')}.`);
-  } else warnings.push('No "Audit schedule" table (L1, L2 and plant columns with Q1–Q4) was found, so schedules are blank.');
+    const e = [];
+    if (blank.length) e.push(`no quarter for ${blank.join(', ')}`);
+    if (bad.length) e.push(`${bad.join(', ')} must be Q1, Q2, Q3, Q4 or "Covered at ..."`);
+    if (e.length) errors.push(`Audit schedule row ${r + 1} (${l2}): ${e.join('; ')}.`);
+  }
+  if (unmatched.length) errors.push(`Audit schedule rows with no matching process in the Auditable Areas table: ${unmatched.join('; ')}.`);
+  const unscheduled = rows.filter((x) => !scheduled.has(x));
+  if (unscheduled.length) errors.push(`These processes have no row in the Audit schedule table: ${unscheduled.map((x) => `${x.l1_process} › ${x.l2_process}`).join('; ')}.`);
+  for (const x of rows) delete x._where;
 
-  return { fy, rows, plants: plants.map((p) => p.code), warnings };
+  return { fy, rows, plants: plants.map((p) => p.code), warnings, errors };
 }
 
 module.exports = { read, toHtml, parseAuditPlan, norm };

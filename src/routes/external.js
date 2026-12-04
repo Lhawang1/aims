@@ -121,7 +121,7 @@ function formData(b) {
     end_date: b.end_date || null,
     auditor_comments: lib.rich.sanitize(b.auditor_comments),
     status: lib.EXTERNAL_STATUSES.includes(b.status) ? b.status : 'Para Stands',
-    management_response: String(b.management_response || '').trim(),
+    management_response: lib.rich.isEmpty(b.management_response) ? null : lib.rich.sanitize(b.management_response),
   };
 }
 function validate(d) {

@@ -112,4 +112,18 @@ if (require.main === module) {
   })().catch((err) => { console.error(err.message); process.exit(1); });
 }
 
-module.exports = { seed, DEMO_PASSWORD };
+/**
+ * The System Admin account 000000 (edits the Data lists). Created once if missing, never changed afterwards.
+ * First sign-in: password Aims@2026, which must be changed straight away.
+ */
+function ensureSystemAdmin() {
+  if (db.users.findOne((u) => u.emp_id === '000000')) return;
+  const co = db.org_units.findOne((u) => u.code === 'CO');
+  const t = now();
+  db.users.insert({ emp_id: '000000', first_name: 'System', last_name: 'Administrator', name: 'System Administrator', email: 'system.admin@example.com',
+    designation: 'System Admin', office: 'Corporate Office', plant_id: co?.id || null, department_id: null, role: 'ADMIN',
+    password_hash: bcrypt.hashSync('Aims@2026', 10), must_change_password: 1, active: 1, created_at: t, updated_at: t });
+  console.log('Created the System Admin account 000000 (first password Aims@2026, must be changed at sign-in).');
+}
+
+module.exports = { seed, DEMO_PASSWORD, ensureSystemAdmin };

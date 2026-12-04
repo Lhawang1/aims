@@ -86,11 +86,11 @@
         <% if (o.stage !== 'responded') { %><p class="muted sm">Responses are still pending. You can close it anyway if the matter is resolved.</p><% } %>
         <form method="post" action="/observations/<%= o.id %>/close" class="stack">
           <input type="hidden" name="_csrf" value="<%= csrf %>">
-          <div><label for="closure_remarks">Closure remarks</label><textarea id="closure_remarks" name="closure_remarks" required></textarea></div>
+          <div><label for="closure_remarks">Closure remarks</label><textarea id="closure_remarks" name="closure_remarks" data-rich></textarea></div>
           <button class="btn">Close observation</button>
         </form>
       <% } else { %>
-        <p class="pre"><%= o.closure_remarks %></p>
+        <div class="rich"><%- lib.rich.toHtml(o.closure_remarks) %></div>
         <form method="post" action="/observations/<%= o.id %>/reopen"><input type="hidden" name="_csrf" value="<%= csrf %>"><button class="btn ghost sm">Reopen</button></form>
       <% } %>
     </section>

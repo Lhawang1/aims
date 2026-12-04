@@ -14,7 +14,7 @@
   </section>
   <div class="stack">
     <% for (const [k, label] of sections) { %>
-      <div><label for="text_<%= k %>"><%= label %></label><textarea id="text_<%= k %>" name="text_<%= k %>" rows="<%= Math.min(14, Math.max(4, Math.ceil((text[k] || '').length / 140) + (text[k] || '').split('\n').length)) %>"><%= text[k] || '' %></textarea></div>
+      <div><label for="text_<%= k %>"><%= label %></label><% if (k === 'letter') { %><textarea id="text_<%= k %>" name="text_<%= k %>" data-rich><%- lib.rich.toHtml(text[k]) %></textarea><% } else { %><textarea id="text_<%= k %>" name="text_<%= k %>" rows="<%= Math.min(14, Math.max(4, Math.ceil((text[k] || '').length / 140) + (text[k] || '').split('\n').length)) %>"><%= text[k] || '' %></textarea><% } %></div>
     <% } %>
   </div>
   <div class="form-actions"><button class="btn"><%- icon('download') %>Generate &amp; download</button><a class="btn ghost" href="/observations">Cancel</a></div>
